@@ -1043,11 +1043,10 @@ test('Milestone Gate 2: comprehensive survival audit across all biomes with boun
     assert(g.bountyClaimed>=b+1,`Bounty claimed in biome ${b}`);
     assert(g.player.bountyRush>0,`Bounty rush active`);
 
-    // Advance time to guardian arrival (155s per region)
-    g.time=g.regionStart+155;
-    g.spawnTimer=999;
-    tick(g);
-    if(g.state==='upgrade'&&g.choices.length)g.upgrade(g.choices[0].id);
+    // Advance wave 3 -> pre-boss story -> guardian arrival
+    g.waveInWorld=3;
+    g.openPreBossStory();
+    assert(g.continueStory(),'Entered boss sanctum');
     const boss=g.enemies.find(e=>e.boss);
     assert(boss,`Guardian spawned in biome ${b}`);
     boss.hp=0;
@@ -2778,9 +2777,9 @@ test('Day 24: Milestone Gate 4 — Full Automated Playthrough from Biome 1 Ashen
   // Biomes 1 -> 2 -> 3
   for (let b = 0; b < 3; b++) {
     assert.equal(g.biome, b, `Started Biome ${b + 1}`);
-    g.time = g.regionStart + 155;
-    g.spawnTimer = 999;
-    tick(g, 1);
+    g.waveInWorld = 3;
+    g.openPreBossStory();
+    assert(g.continueStory());
     const boss = g.enemies.find(e => e.boss);
     assert.equal(boss.type, BOSSES[b], `Spawned guardian ${BOSSES[b]}`);
     boss.hp = 0;
@@ -2801,8 +2800,9 @@ test('Day 24: Milestone Gate 4 — Full Automated Playthrough from Biome 1 Ashen
   assert(g.skipMerchant());
 
   // Spawn & defeat Malakor, The Eclipse Sovereign
-  g.time = g.regionStart + 155;
-  tick(g, 1);
+  g.waveInWorld = 3;
+  g.openPreBossStory();
+  assert(g.continueStory());
   const malakor = g.enemies.find(e => e.boss);
   assert.equal(malakor.type, 'malakor', 'Malakor spawned in Biome 4');
 
@@ -3106,4 +3106,121 @@ test('Public Launch: zero emojis, clean Vite config, single pointer binding, and
   assert(viteSrc.includes('sourcemap: false'), 'vite.config.js must disable public sourcemaps');
   assert(!inputSrc.includes('document.addEventListener("pointerdown"'), 'Duplicate document pointerdown removed');
   assert(cssSrc.includes('.btn-label{display:none!important}'), 'Mobile landscape hides button text labels for icon-only HUD');
+});
+
+test('Batch A: wave mode never spawns boss mid-wave on 115s timer & isolates Vault/boss adds', () => {
+  const g = new Game({ seed: 101 });
+  g.player.level = 2;
+  g.time = 130;
+  g.regionStart = 0;
+  g.spawnTimer = 999;
+  tick(g, 10);
+  assert.equal(g.bossSpawned, false, 'Legacy 115s timer must not hijack active wave');
+  assert.equal(g.wavePhase, 'combat');
+
+  // Vault trial spawns are tagged fromVault and never corrupt waveKilled or soft-cap
+  const vault = Object.values(g.roomEvents).find(e => e.type === 'vault');
+  g.currentRoom = vault.room;
+  g.player.x = vault.x;
+  g.player.z = vault.z;
+  tick(g, 2);
+  const vaultEnemies = g.enemies.filter(e => e.fromVault);
+  assert(vaultEnemies.length >= 1, 'Vault trial spawned tagged fromVault enemies');
+  assert(g.enemies.every(e => !e.fromVault || e.fromVault === true));
+  const totalQueued = vaultEnemies.length + (vault.pendingSpawns?.length || 0);
+  assert.equal(totalQueued, 4, 'Auto mode Vault trial queues 4 enemies (1 elite + 3 normal)');
+  assert.equal(vaultEnemies.filter(e => e.elite).length, 1, 'First vault spawn includes 1 elite immediately');
+  for (const ve of vaultEnemies) ve.hp = 0;
+  tick(g, 1);
+  assert.equal(g.waveKilled, 0, 'Vault enemies must not inflate waveKilled');
+
+  // Boss add tagged fromBoss also excluded from waveKilled
+  const bossAdd = g.spawn('thrall', { x: 2, z: 2 }, { fromBoss: true });
+  bossAdd.hp = 0;
+  tick(g, 1);
+  assert.equal(g.waveKilled, 0, 'Boss adds must not inflate waveKilled');
+});
+
+test('Batch A: pruneZones protects persistent gravityWell & singularity zones under churn', () => {
+  const g = new Game({ seed: 202 });
+  g.biome = 3;
+  g.initGravityWells();
+  g.zones.push({ id: 9991, x: 0, z: 0, radius: 7.5, life: 12, warn: 0, enemy: true, kind: 'singularity', persistent: true });
+  for (let i = 0; i < 30; i++) {
+    g.zones.push({ id: 10000 + i, x: i, z: 0, radius: 1.5, life: 3, warn: 0, enemy: true, kind: 'flame' });
+  }
+  g.pruneZones(16);
+  assert.equal(g.zones.length, 16, 'Zone count capped at 16');
+  assert.equal(g.zones.filter(z => z.kind === 'gravityWell').length, 2, 'Both World 4 gravity wells survived pruning');
+  assert.equal(g.zones.filter(z => z.kind === 'singularity').length, 1, 'Boss singularity survived pruning');
+});
+
+test('Batch A: stuck-enemy watchdog rescues distant stalled wave enemy & post-Forge grants invuln', () => {
+  const g = new Game({ seed: 303 });
+  g.spawnTimer = 999;
+  g.player.x = 0; g.player.z = 0;
+  const e = g.spawn('thrall', { x: -28, z: -28 });
+  e.speed = 0; // simulate wedged enemy
+  e.lastCheckDist = Math.hypot(e.x, e.z);
+  e.stuckTime = 9.95;
+  tick(g, 10);
+  const newDist = Math.hypot(e.x - g.player.x, e.z - g.player.z);
+  assert(newDist <= 13.5, `Stalled enemy should relocate closer (got ${newDist.toFixed(1)}m)`);
+  assert(!solid(e.x, e.z, e.radius), 'Relocated enemy must land on walkable floor');
+
+  // Last-enemy guide helper triggers when <= 2 wave foes remain after all spawned
+  g.waveSpawned = g.waveTotal;
+  assert.equal(g.getWaveGuideTarget()?.id, e.id, 'Guide target points to remaining wave enemy');
+
+  // Post-Forge sanctuary grace
+  g.enterForge(false);
+  g.player.invuln = 0;
+  assert(g.chooseForge(g.forgeOffers.at(-1).id));
+  assert(g.player.invuln >= 1.19, 'chooseForge grants >= 1.2s sanctuary invuln');
+});
+
+test('Batch A: Scene avoids per-zone material allocations, shared shadow mutation & idle batch leaks', async () => {
+  const sceneSrc = fs.readFileSync(new URL('../src/rebuild/scene.js', import.meta.url), 'utf8');
+  const mainSrc = fs.readFileSync(new URL('../src/rebuild/main.js', import.meta.url), 'utf8');
+  assert(!sceneSrc.includes("const material=new T.MeshBasicMaterial"), 'Zone rendering must reuse cached decalMat');
+  assert(!sceneSrc.includes("shadow.material.transparent=true"), 'Character shadow must not mutate shared cloth material');
+  assert(sceneSrc.includes('pruneBatches('), 'Scene exposes idle InstancedMesh batch pruning');
+  assert(sceneSrc.includes('triggerImpact('), 'Scene exposes direct impact impulse hook');
+  assert(sceneSrc.includes('getPerfStats('), 'Scene exposes read-only perf stats for QA');
+  assert(mainSrc.includes('translate3d('), 'DamageTextPool uses GPU translate3d instead of layout-thrashing top');
+  assert(mainSrc.includes('lastComboKey'), 'HUD diffs combo meter before touching innerHTML');
+  assert(mainSrc.includes('e.stopPropagation()'), 'Escape modal handler stops bubbling to window pause listener');
+});
+
+test('Batch A: 8-World + Rift Loop 1 soak keeps arrays strictly bounded with zero stalled waves', () => {
+  const g = new Game({ seed: 404 });
+  g.gold = 9999;
+  for (let world = 0; world < 9; world++) {
+    for (let w = 1; w <= 3; w++) {
+      g.spawnTimer = 999;
+      g.waveSpawned = g.waveTotal;
+      for (const e of g.enemies) e.hp = 0;
+      g.waveKilled = g.waveTotal;
+      tick(g, 1);
+      if (w < 3) {
+        assert.equal(g.state, 'forge', `World ${world + 1} wave ${w} enters Forge`);
+        assert(g.chooseForge(g.forgeOffers.at(-1).id));
+      } else {
+        assert.equal(g.state, 'story', `World ${world + 1} wave 3 opens preBoss story`);
+        assert(g.continueStory());
+        const boss = g.enemies.find(e => e.boss);
+        assert(boss, `World ${world + 1} spawned Guardian`);
+        boss.hp = 0;
+        tick(g, 1);
+        if (g.state === 'story') assert(g.continueStory());
+        if (g.state === 'convergence') assert(g.continueNextWorld());
+        if (g.state === 'forge') assert(g.chooseForge(g.forgeOffers.at(-1).id));
+      }
+      assert(g.bolts.length <= 64, 'Bolts bounded');
+      assert(g.effects.length <= 80, 'Effects bounded');
+      assert(g.zones.length <= 16, 'Zones bounded');
+      assert.equal(g.effects.filter(f => f.kind === 'warning').length, 0, 'No orphaned warnings after clear');
+    }
+  }
+  assert(g.cycle >= 1, 'Completed 8 worlds and entered Rift Loop 1');
 });

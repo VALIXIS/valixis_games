@@ -357,6 +357,9 @@ body.crit-flash #vignette{box-shadow:inset 0 0 60px rgba(255,215,0,.18)!importan
 }
 
 /* Guardian Boss Compass Arrow */
+.minimap-cell.shrine-unused{box-shadow:inset 0 0 0 1px rgba(250,204,21,0.55)}
+#boss-compass.is-wave-guide{border-color:#f59e0b;color:#fde68a}
+#boss-compass.is-wave-guide .compass-needle{border-bottom-color:#f59e0b}
 #boss-compass {
  position: fixed;
  z-index: 70;

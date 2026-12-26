@@ -57,7 +57,8 @@ export class Game{
     life:999999,
     enemy:false,
     kind:'gravityWell',
-    pull:2.6
+    pull:2.6,
+    persistent:true
    });
   }
  }
@@ -145,17 +146,37 @@ export class Game{
        ev.spawnedSwarm=true;
        const pool=Object.entries(MONSTERS).filter(([id, m]) => !m.boss && m.region === this.biome).map(([id]) => id);
        const activePool=pool.length ? pool : ['thrall', 'hound'];
-       for(let i=0;i<2;i++){
+       const eliteCount=this.highVisuals?2:1;
+       const regularCount=3;
+       const wCfg=getWaveConfig(this.globalWave||1,this.cycle||0,this.highVisuals);
+       const softCap=wCfg.maxAlive+2;
+       ev.pendingSpawns=[];
+       for(let i=0;i<eliteCount;i++){
         const a=i*Math.PI+(this.rng()-.5),t=activePool[Math.floor(this.rng()*activePool.length)];
-        this.spawn(t,{x:ev.x+Math.sin(a)*4.5,z:ev.z+Math.cos(a)*4.5},{elite:true});
+        ev.pendingSpawns.push({type:t,x:ev.x+Math.sin(a)*4.5,z:ev.z+Math.cos(a)*4.5,elite:true});
        }
-       for(let i=0;i<4;i++){
-        const a=(i*Math.PI/2)+.4,t=activePool[Math.floor(this.rng()*activePool.length)];
-        this.spawn(t,{x:ev.x+Math.sin(a)*5.5,z:ev.z+Math.cos(a)*5.5},{elite:false});
+       for(let i=0;i<regularCount;i++){
+        const a=(i*Math.PI*2/regularCount)+.4,t=activePool[Math.floor(this.rng()*activePool.length)];
+        ev.pendingSpawns.push({type:t,x:ev.x+Math.sin(a)*5.5,z:ev.z+Math.cos(a)*5.5,elite:false});
        }
+       let initialBudget=Math.max(1,softCap-this.enemies.length);
+       while(ev.pendingSpawns.length&&initialBudget-->0){
+        const s=ev.pendingSpawns.shift();
+        this.spawn(s.type,{x:s.x,z:s.z},{elite:s.elite,fromVault:true});
+       }
+       ev.spawnCooldown=0.9;
       }
      }
     }else if(ev.state==='active'){
+     if(ev.pendingSpawns?.length){
+      ev.spawnCooldown=(ev.spawnCooldown||0)-dt;
+      const softCap=getWaveConfig(this.globalWave||1,this.cycle||0,this.highVisuals).maxAlive+2;
+      if(ev.spawnCooldown<=0&&this.enemies.length<softCap){
+       const s=ev.pendingSpawns.shift();
+       this.spawn(s.type,{x:s.x,z:s.z},{elite:s.elite,fromVault:true});
+       ev.spawnCooldown=0.9;
+      }
+     }
      ev.timer=Math.max(0,ev.timer-dt);
      this.trialTimer=ev.timer;
      if(ev.timer<=0){
@@ -421,7 +442,7 @@ export class Game{
   if(elite&&!def.boss)this.waveElitesSpawned=(this.waveElitesSpawned||0)+1;
   const affix=elite?(options?.affix||AFFIX_KEYS[Math.floor(this.rng()*AFFIX_KEYS.length)]):null;
    const isBounty=options?.bountyTarget!==undefined?!!options.bountyTarget:(!!elite&&!!this.currentBounty&&!this.currentBounty.claimed&&type===this.currentBounty.targetType&&(!this.currentBounty.targetAffix||affix===this.currentBounty.targetAffix));
-  const bossHp=def.boss?Math.round(hp*2.0):hp;const e={id:++this.id,type,x,z,vx:0,vz:0,hp:bossHp,maxHp:bossHp,speed:spd,xp:def.xp*(1+this.cycle*.12),elite,affix,bountyTarget:isBounty,affixTimer:0,affixStacks:0,barrierAngle:0,trailTimer:0,growth:0,teleportCooldown:0,burrowed:type==='shifter',unburrowTimer:0,boss:def.boss,behavior:def.behavior,flying:type==='malakor',radius:type==='malakor'?1.4:def.boss?1.1:type==='devourer'?0.7:['golem','hulk'].includes(type)?0.65:.48,age:0,cool:1.0+this.rng()*.5,windup:0,recover:0,attack:0,attackId:null,attackIndex:0,flash:0,freeze:0,poison:0,burn:0,blind:0,phase:1,lastPhase:1,dx:0,dz:1};collide(e,e.radius);this.enemies.push(e);return e;
+  const bossHp=def.boss?Math.round(hp*2.0):hp;const e={id:++this.id,type,x,z,vx:0,vz:0,hp:bossHp,maxHp:bossHp,speed:spd,xp:def.xp*(1+this.cycle*.12),elite,affix,bountyTarget:isBounty,affixTimer:0,affixStacks:0,barrierAngle:0,trailTimer:0,growth:0,teleportCooldown:0,burrowed:type==='shifter',unburrowTimer:0,boss:def.boss,fromVault:!!options?.fromVault,fromBoss:!!options?.fromBoss,stuckTime:0,lastCheckDist:0,behavior:def.behavior,flying:type==='malakor',radius:type==='malakor'?1.4:def.boss?1.1:type==='devourer'?0.7:['golem','hulk'].includes(type)?0.65:.48,age:0,cool:1.0+this.rng()*.5,windup:0,recover:0,attack:0,attackId:null,attackIndex:0,flash:0,freeze:0,poison:0,burn:0,blind:0,phase:1,lastPhase:1,dx:0,dz:1};collide(e,e.radius);this.enemies.push(e);return e;
  }
  damage(e,amount,source='weapon'){if(e.hp<=0||(e.phaseInvuln||0)>0)return 0;const p=this.player;
   if((e.dissolved||0)>0||this.isInZone(e,'acidPool')){amount*=1.35;}
@@ -697,13 +718,16 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
  }
  startWave(globalWave){const wCfg=getWaveConfig(globalWave,this.cycle||0,this.highVisuals);this.globalWave=wCfg.globalWave;this.worldIndex=wCfg.worldIndex;this.biome=wCfg.biome;this.waveInWorld=wCfg.waveInWorld;this.waveTotal=wCfg.total;this.waveSpawned=0;this.waveKilled=0;this.waveElitesSpawned=0;this.wavePhase='combat';this.spawnTimer=.45;return wCfg;}
  enterForge(isBossForge=false){this.state='forge';this.wavePhase='forge';this.isBossForge=isBossForge;for(const l of this.loot)l.magnet=true;this.corpses=[];this.zones=this.zones.filter(z=>!z.enemy);this.bolts=[];this.forgeOffers=buildForgeOffers(this,isBossForge);this.emit('forge',{isBossForge,globalWave:this.globalWave,worldIndex:this.worldIndex,offers:this.forgeOffers});return true;}
- chooseForge(id){if(this.state!=='forge')return false;const offer=this.forgeOffers.find(o=>o.id===id);if(!offer||(!offer.free&&this.gold<offer.cost))return false;if(!offer.free){this.gold-=offer.cost;this.spent+=offer.cost;}const p=this.player;if(!this.forgeTiers)this.forgeTiers={weapon:0,armor:0,arcane:0,free:0};if(id==='weapon'){this.forgeTiers.weapon++;p.damageMult=(p.damageMult||1)*1.14;p.attackRate=Math.max(.35,p.attackRate*.96);}else if(id==='armor'){this.forgeTiers.armor++;p.maxHp+=18;p.hp=Math.min(p.maxHp,p.hp+Math.round(p.maxHp*.25));this.armorMitigation=Math.min(.6,(this.armorMitigation||0)+.04);}else if(id==='arcane'){this.forgeTiers.arcane++;p.skillRate=(p.skillRate||1)*1.08;p.signatureRate=(p.signatureRate||1)*1.10;}else{this.forgeTiers.free++;p.damageMult=(p.damageMult||1)*1.06;p.hp=Math.min(p.maxHp,p.hp+20);}if(this.challengeModifier?.hpOverride){p.maxHp=this.challengeModifier.hpOverride;p.hp=Math.min(p.hp,p.maxHp);}this.forgeOffers=[];const wasBoss=this.isBossForge;this.isBossForge=false;this.state='playing';if(wasBoss){this.advanceToNextWorld();}else{const beat=getStoryBeat(this.biome);const msg=this.waveInWorld===1?beat.afterWave1:beat.afterWave2;this.startWave(this.globalWave+1);if(msg)this.emit('storyWhisper',{text:msg,world:beat.world,wave:this.globalWave});}return true;}
+ chooseForge(id){if(this.state!=='forge')return false;const offer=this.forgeOffers.find(o=>o.id===id);if(!offer||(!offer.free&&this.gold<offer.cost))return false;if(!offer.free){this.gold-=offer.cost;this.spent+=offer.cost;}const p=this.player;if(!this.forgeTiers)this.forgeTiers={weapon:0,armor:0,arcane:0,free:0};if(id==='weapon'){this.forgeTiers.weapon++;p.damageMult=(p.damageMult||1)*1.14;p.attackRate=Math.max(.35,p.attackRate*.96);}else if(id==='armor'){this.forgeTiers.armor++;p.maxHp+=18;p.hp=Math.min(p.maxHp,p.hp+Math.round(p.maxHp*.25));this.armorMitigation=Math.min(.6,(this.armorMitigation||0)+.04);}else if(id==='arcane'){this.forgeTiers.arcane++;p.skillRate=(p.skillRate||1)*1.08;p.signatureRate=(p.signatureRate||1)*1.10;}else{this.forgeTiers.free++;p.damageMult=(p.damageMult||1)*1.06;p.hp=Math.min(p.maxHp,p.hp+20);}if(this.challengeModifier?.hpOverride){p.maxHp=this.challengeModifier.hpOverride;p.hp=Math.min(p.hp,p.maxHp);}this.forgeOffers=[];const wasBoss=this.isBossForge;this.isBossForge=false;this.state='playing';p.invuln=Math.max(p.invuln||0,1.2);this.spawnTimer=0.8;if(wasBoss){this.advanceToNextWorld();}else{const beat=getStoryBeat(this.biome);const msg=this.waveInWorld===1?beat.afterWave1:beat.afterWave2;this.startWave(this.globalWave+1);if(msg)this.emit('storyWhisper',{text:msg,world:beat.world,wave:this.globalWave});}return true;}
  openPreBossStory(){this.state='story';this.wavePhase='story';const beat=getStoryBeat(this.biome).preBoss;this.storyBeat={...beat,kind:'preBoss',biome:this.biome};this.emit('story',this.storyBeat);return true;}
  openPostBossStory(){this.state='story';this.wavePhase='story';const beat=getStoryBeat(this.biome).postBoss;this.storyBeat={...beat,kind:'postBoss',biome:this.biome};this.emit('story',this.storyBeat);return true;}
- continueStory(){if(this.state!=='story'||!this.storyBeat)return false;const kind=this.storyBeat.kind;this.storyBeat=null;if(kind==='preBoss'){this.state='playing';this.wavePhase='boss';this.corpses=[];this.zones=this.zones.filter(z=>!z.enemy);this.bolts=[];if(!this.bossSpawned){this.bossSpawned=true;const bossType=BOSSES[this.biome]||'abbot';this.spawn(bossType);this.emit('boss',{name:MONSTERS[bossType].name});}return true;}if(kind==='postBoss'){if(this.biome===7&&!this.ranked){this.state='convergence';this.emit('convergence',{cycle:this.cycle,victory:true,canContinueRift:true});return true;}this.enterForge(true);return true;}this.state='playing';return true;}
+ continueStory(){if(this.state!=='story'||!this.storyBeat)return false;const kind=this.storyBeat.kind;this.storyBeat=null;if(kind==='preBoss'){this.state='playing';this.wavePhase='boss';this.player.invuln=Math.max(this.player.invuln||0,1.2);this.corpses=[];this.zones=this.zones.filter(z=>!z.enemy);this.bolts=[];if(!this.bossSpawned){this.bossSpawned=true;const bossType=BOSSES[this.biome]||'abbot';this.spawn(bossType);this.emit('boss',{name:MONSTERS[bossType].name});}return true;}if(kind==='postBoss'){if(this.biome===7&&!this.ranked){this.state='convergence';this.emit('convergence',{cycle:this.cycle,victory:true,canContinueRift:true});return true;}this.enterForge(true);return true;}this.state='playing';return true;}
  advanceToNextWorld(){const p=this.player;this.worldIndex++;if(this.worldIndex>=WORLD_COUNT&&this.worldIndex%WORLD_COUNT===0){const keys=Object.keys(ASCENSIONS);this.endless=true;this.cycle++;this.ascension=this.cycle;this.ascensionModifier=keys[(this.cycle-1)%keys.length];this.emit('ascension',{level:this.ascension,modifier:this.ascensionModifier,name:ASCENSIONS[this.ascensionModifier].name});}this.biome=this.worldIndex%WORLD_COUNT;this.regionStart=this.time;this.bossSpawned=false;this.enemies=[];this.bolts=[];this.zones=[];p.revives=0;p.hp=Math.min(p.maxHp,p.hp+Math.round(p.maxHp*.25));if(this.companion){this.companion.x=p.x-1.2;this.companion.z=p.z-1.2;}this.visitedRooms=new Set([4]);this.currentRoom=4;this.initRoomEvents();this.initGravityWells();this.initBounty();this.startWave(this.worldIndex*WAVES_PER_WORLD+1);this.emit('region',{name:REGIONS[this.biome].name});this.emit('storyWhisper',{text:getStoryBeat(this.biome).intro,world:REGIONS[this.biome].name,wave:this.globalWave});return true;}
  continueNextWorld(){if(this.state!=='convergence'||this.ranked)return false;this.endless=true;this.enterForge(true);return true;}
  getWaveHud(){const cfg=getWaveConfig(this.globalWave||1,this.cycle||0,this.highVisuals);return{worldNumber:(this.worldIndex||0)+1,worldName:REGIONS[this.biome]?.name||'Sanctuary',waveInWorld:this.waveInWorld||1,wavesPerWorld:WAVES_PER_WORLD,globalWave:this.globalWave||1,remaining:Math.max(0,(this.waveTotal||cfg.total)-(this.waveKilled||0)),total:this.waveTotal||cfg.total,phase:this.wavePhase||'combat',cycle:this.cycle||0};}
+ getWaveGuideTarget(){if(this.wavePhase!=='combat'||this.waveSpawned<this.waveTotal)return null;const waveEnemies=this.enemies.filter(e=>e.hp>0&&!e.boss&&!e.fromVault&&!e.fromBoss);if(!waveEnemies.length||waveEnemies.length>2)return null;let best=waveEnemies[0],bd=dist(best,this.player);for(let i=1;i<waveEnemies.length;i++){const d=dist(waveEnemies[i],this.player);if(d<bd){bd=d;best=waveEnemies[i];}}return best;}
+ pruneZones(cap=16){while(this.zones.length>cap){const idx=this.zones.findIndex(z=>!z.persistent);if(idx<0)break;this.zones.splice(idx,1);}}
+ rescueStuckEnemy(e){const p=this.player,ang=Math.atan2(e.x-p.x,e.z-p.z);for(const r of [11,10,12,9,13]){for(let step=0;step<8;step++){const ta=ang+step*(Math.PI/4);const tx=p.x+Math.sin(ta)*r,tz=p.z+Math.cos(ta)*r;if(!solid(tx,tz,e.radius)&&clearLine(p,{x:tx,z:tz},.25)){e.x=tx;e.z=tz;e.vx=0;e.vz=0;collide(e,e.radius);e.stuckTime=0;e.lastCheckDist=r;return true;}}}return false;}
  claimVictory(){if(this.state!=='convergence')return false;this.state='victory';this.emit('end',{victory:true});return true;}
  continueEndless(){if(this.state!=='convergence'||this.ranked)return false;const keys=Object.keys(ASCENSIONS),p=this.player;this.endless=true;this.cycle++;this.ascension=this.cycle;this.biome=0;this.worldIndex=0;this.startWave(1);this.regionStart=this.time;this.bossSpawned=false;this.ascensionModifier=keys[(this.cycle-1)%keys.length];this.enemies=[];this.bolts=[];this.zones=[];p.revives=0;p.hp=Math.min(p.maxHp,p.hp+p.maxHp*.25);this.emit('ascension',{level:this.ascension,modifier:this.ascensionModifier,name:ASCENSIONS[this.ascensionModifier].name});this.prepareMerchant();return true;}
  updateDirector(dt){const d=this.director,p=this.player;d.grace=Math.max(0,d.grace-dt);d.clock-=dt;if(d.clock>0)return;const kills=this.kills-d.lastKills,hpLoss=Math.max(0,d.lastHp-p.hp),health=p.hp/p.maxHp,density=this.enemies.filter(e=>!e.boss).length;let target=kills>=9?4:kills>=6?3:kills>=3?2:1;if(health<.35||hpLoss>p.maxHp*.22)target=Math.max(0,target-2);else if(health<.6||p.stamina<20)target=Math.max(0,target-1);if(density>100)target=Math.min(target,2);if(d.grace>0)target=Math.min(target,1);d.pressure=d.pressure*.55+target*.45;d.tier=clamp(Math.round(d.pressure),0,4);d.lastKills=this.kills;d.lastHp=p.hp;d.clock=5;}
@@ -842,7 +866,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
   else if(id==='abbot-rings'){this.radial(e,10+e.phase*4,24,7.5,e.phase*.17);}
   else if(id==='abbot-censers'){for(let i=0;i<2+e.phase;i++)this.enemyZone(x+Math.sin(i*2.4)*2.4,z+Math.cos(i*2.4)*2.4,1.7,3.6,.65,'burn');}
   else if(id==='abbot-flame-wall'){for(let i=-3;i<=3;i++)this.enemyZone(p.x+Math.cos(a)*i*1.7,p.z-Math.sin(a)*i*1.7,1.05,3,.85,'flame');}
-  else if(id==='abbot-summon'){const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<Math.min(2,e.phase);i++)if(this.enemies.length<cap)this.spawn('censer',{x:e.x+(i-1)*1.4,z:e.z+2});}
+  else if(id==='abbot-summon'){const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<Math.min(2,e.phase);i++)if(this.enemies.length<cap)this.spawn('censer',{x:e.x+(i-1)*1.4,z:e.z+2},{fromBoss:true});}
   else if(id==='abbot-cross-pyre'){const baseA=e.age*0.5;for(let arm=0;arm<4;arm++){const ang=baseA+arm*Math.PI/2;for(let s=1;s<=3;s++)this.enemyZone(e.x+Math.sin(ang)*s*2.2,e.z+Math.cos(ang)*s*2.2,1.15,2.8,.65,'flame');}this.effect(e.x,e.z,0xff6b2b,4.8,'pulse',.55);this.emit('bossSpecial',{name:MONSTERS[e.type].name,title:'Sacred Censer Pyre'});e.recover=.55;}
   else if(id==='warden-sweep'){this.enemyMelee(e,5.2,27,'anchor');}
   else if(id==='warden-tides'){for(let i=-2;i<=2;i++)this.shoot(a+i*.2,19,9,1,true,e,{kind:'tide'});}
@@ -853,7 +877,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
   else if(id==='regent-seeds'){for(let i=0;i<3+e.phase;i++)this.enemyZone(x+Math.sin(i*2)*3,z+Math.cos(i*2)*3,1.4,4,1.2,'seed');}
   else if(id==='regent-maze'){for(let i=0;i<8;i++){const angle=i*Math.PI/4;this.enemyZone(p.x+Math.sin(angle)*5,p.z+Math.cos(angle)*5,1.5,4,1,'thorn');}}
   else if(id==='regent-briar-snare'){const gap=Math.floor(this.rng()*7);for(let i=0;i<7;i++){if(i===gap)continue;const ang=i*(Math.PI*2/7);this.enemyZone(p.x+Math.sin(ang)*4.2,p.z+Math.cos(ang)*4.2,1.35,3.5,.85,'thorn');}this.effect(p.x,p.z,0x84cc16,4.2,'wave',.5);this.emit('bossSpecial',{name:MONSTERS[e.type].name,title:'Living Briar Prison'});e.recover=.55;}
-  else if(id==='regent-brood'){const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<Math.min(2,e.phase);i++)if(this.enemies.length<cap)this.spawn(i%2?'stalker':'thornling',{x:e.x+i-1,z:e.z+2});}
+  else if(id==='regent-brood'){const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<Math.min(2,e.phase);i++)if(this.enemies.length<cap)this.spawn(i%2?'stalker':'thornling',{x:e.x+i-1,z:e.z+2},{fromBoss:true});}
   else if(id==='regent-collapse'){for(let i=0;i<6;i++){const angle=i*Math.PI/3;this.enemyZone(p.x+Math.sin(angle)*(2+i%2*3),p.z+Math.cos(angle)*(2+i%2*3),1.8,3,.75,'collapse');}}
    else if(id==='malakor-solar-flares'){
     this.radial(e,10,24,8.5,e.age);
@@ -868,7 +892,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
     e.recover=.75;
    }
    else if(id==='malakor-solar-sentinels'){
-    const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<2;i++)if(this.enemies.length<cap)this.spawn('sentinel',{x:e.x+(i?1.8:-1.8),z:e.z+2.0});
+    const cap=getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1;for(let i=0;i<2;i++)if(this.enemies.length<cap)this.spawn('sentinel',{x:e.x+(i?1.8:-1.8),z:e.z+2.0},{fromBoss:true});
     this.effect(e.x,e.z,0xf59e0b,3.5,'phase',.5);
     e.recover=.7;
    }
@@ -889,7 +913,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
     e.recover=.65;
    }
    else if(id==='malakor-singularity-pull'){
-    this.zones.push({id:++this.id,x:0,z:0,life:8.0,warn:.4,radius:7.5,enemy:true,kind:'singularity',power:18});
+    this.zones.push({id:++this.id,x:0,z:0,life:8.0,warn:.4,radius:7.5,enemy:true,kind:'singularity',power:18,persistent:true});
     this.effect(0,0,0x4c1d95,7.5,'pulse',.7);
     this.emit('malakorSingularity',{id:e.id,x:0,z:0});
     e.recover=.65;
@@ -912,7 +936,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
    else if(id==='ramesk-sun-rays'){for(let i=-2;i<=2;i++)this.shoot(a+i*.22,22,12,1,true,e,{kind:'flame'});this.effect(e.x,e.z,0xf59e0b,4.5,'wave',.45);e.recover=.6;}
    else if(id==='ramesk-sand-pyre'){for(let i=0;i<3;i++)this.enemyZone(x+Math.sin(i*2.1)*2.6,z+Math.cos(i*2.1)*2.6,1.7,3.2,.7,'flame');e.recover=.65;}
    else if(id==='ramesk-solar-cross'){const ba=e.age*.4;for(let arm=0;arm<4;arm++){const ang=ba+arm*Math.PI/2;for(let s=1;s<=3;s++)this.enemyZone(e.x+Math.sin(ang)*s*2.2,e.z+Math.cos(ang)*s*2.2,1.2,2.6,.65,'flame');}this.emit('bossSpecial',{name:MONSTERS[e.type].name,title:'Solar Cross Pyre'});e.recover=.55;}
-   else if(id==='ramesk-scarab-call'){if(this.enemies.length<(getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1))this.spawn('jackal_raider',{x:e.x+1.5,z:e.z+1.5});e.recover=.7;}
+   else if(id==='ramesk-scarab-call'){if(this.enemies.length<(getWaveConfig(this.globalWave,this.cycle,this.highVisuals).bossAddCap+1))this.spawn('jackal_raider',{x:e.x+1.5,z:e.z+1.5},{fromBoss:true});e.recover=.7;}
    else if(id==='vaelis-rime-sweep'){this.enemyMelee(e,5.2,26,'slash');for(let i=-1;i<=1;i++)this.shoot(a+i*.25,18,11,1,true,e,{kind:'shard'});e.recover=.6;}
    else if(id==='vaelis-frost-choir'){this.radial(e,10,19,8.5,e.age*.4);this.effect(e.x,e.z,0x7dd3fc,4.5,'pulse',.45);e.recover=.6;}
    else if(id==='vaelis-ice-pillars'){for(let i=0;i<4;i++){const ang=i*Math.PI/2+e.age*.2;this.enemyZone(p.x+Math.sin(ang)*2.8,p.z+Math.cos(ang)*2.8,1.5,3.0,.75,'collapse');}this.emit('bossSpecial',{name:MONSTERS[e.type].name,title:'Glacial Choir Pillars'});e.recover=.65;}
@@ -978,7 +1002,8 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
    const remainingToSpawn=this.waveTotal-this.waveSpawned,roomLeft=wCfg.maxAlive-this.enemies.length,packSize=Math.min(this.globalWave>=3?2:1,remainingToSpawn,roomLeft);
    for(let k=0;k<packSize;k++){this.spawn(types[Math.floor(this.rng()*unlocked)].id);this.waveSpawned++;}
   }
-  if(!this.bossSpawned&&this.time-this.regionStart>=115&&this.wavePhase!=='boss'){this.bossSpawned=true;this.wavePhase='boss';const bossType=BOSSES[this.biome]||'regent';this.spawn(bossType);this.emit('boss',{name:MONSTERS[bossType].name});}
+  // Ranked mode uses the deterministic 115s boss timer; unranked wave mode spawns bosses strictly via Wave 3 -> Pre-Boss Story.
+  if(this.ranked&&!this.bossSpawned&&this.time-this.regionStart>=115&&this.wavePhase!=='boss'){this.bossSpawned=true;this.wavePhase='boss';const bossType=BOSSES[this.biome]||'regent';this.spawn(bossType);this.emit('boss',{name:MONSTERS[bossType].name});}
   const activeBoss=this.enemies.find(e=>e.boss&&e.hp>0);
   if(activeBoss&&activeBoss.phase>=2){
    if(activeBoss.type==='abbot'){
@@ -1068,7 +1093,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
    e.radius=e.flying?1.4:1.1;
    if(e.phase===3){
     e.singularityActive=true;
-    this.zones.push({id:++this.id,x:0,z:0,life:12.0,warn:.4,radius:7.5,enemy:true,kind:'singularity',power:18});
+    this.zones.push({id:++this.id,x:0,z:0,life:12.0,warn:.4,radius:7.5,enemy:true,kind:'singularity',power:18,persistent:true});
     this.emit('malakorSingularity',{id:e.id,x:0,z:0});
    }
    if(e.phase===4){
@@ -1090,7 +1115,7 @@ this.emit('damage',{amount:actual,x:e.x,z:e.z,source,crit:!!isCrit});return actu
      this.emit('phaseBlink',{id:e.id,x:e.x,z:e.z});
     }
    }
-  }if(e.charge>0){e.charge-=dt;a=e.chargeAngle;speed*=e.boss?5:4.3;if(d<e.radius+.45){this.hurt((e.chargeDamage||20)*(this.threat||1));if(e.knockback){p.vx+=Math.sin(e.chargeAngle)*e.knockback*3.5;p.vz+=Math.cos(e.chargeAngle)*e.knockback*3.5;}e.charge=0;}}let sepX=sep.sx[idx],sepZ=sep.sz[idx];if(e.charge>0){sepX*=.2;sepZ*=.2;}const sepMag=Math.hypot(sepX,sepZ);if(sepMag>7.5){const sc=7.5/sepMag;sepX*=sc;sepZ*=sc;}this.moveEnemySafe(e,(Math.sin(a)*speed+sepX)*dt,(Math.cos(a)*speed+sepZ)*dt);}
+  }if(e.charge>0){e.charge-=dt;a=e.chargeAngle;speed*=e.boss?5:4.3;if(d<e.radius+.45){this.hurt((e.chargeDamage||20)*(this.threat||1));if(e.knockback){p.vx+=Math.sin(e.chargeAngle)*e.knockback*3.5;p.vz+=Math.cos(e.chargeAngle)*e.knockback*3.5;}e.charge=0;}}let sepX=sep.sx[idx],sepZ=sep.sz[idx];if(e.charge>0){sepX*=.2;sepZ*=.2;}const sepMag=Math.hypot(sepX,sepZ);if(sepMag>7.5){const sc=7.5/sepMag;sepX*=sc;sepZ*=sc;}this.moveEnemySafe(e,(Math.sin(a)*speed+sepX)*dt,(Math.cos(a)*speed+sepZ)*dt);if(!e.boss&&!e.burrowed&&e.windup<=0&&d>14){if(!e.lastCheckDist||Math.abs(d-e.lastCheckDist)>=0.5){e.lastCheckDist=d;e.stuckTime=0;}else{e.stuckTime=(e.stuckTime||0)+dt;if(e.stuckTime>=10)this.rescueStuckEnemy(e);}}else{e.stuckTime=0;e.lastCheckDist=d;}}
   for(const b of this.bolts){b.life-=dt;if(!b.enemy){
     for(const e of this.enemies){
      if(e.type==='siphon'&&e.hp>0&&dist(b,e)<6.5){
@@ -1224,7 +1249,7 @@ if(zone.warn>0)continue;
     }
    }
   }
-  let advance=false,bossDefeated=false;for(const e of deadEnemies){this.kills++;if(!e.boss&&this.wavePhase==='combat')this.waveKilled++;this.streak++;this.maxStreak=Math.max(this.streak,this.maxStreak);if(e.elite)this.elites++;
+  let advance=false,bossDefeated=false;for(const e of deadEnemies){this.kills++;if(!e.boss&&!e.fromVault&&!e.fromBoss&&this.wavePhase==='combat')this.waveKilled++;this.streak++;this.maxStreak=Math.max(this.streak,this.maxStreak);if(e.elite)this.elites++;
    if(p.ascendedWeapon&&this.hero==='bone'){
     const wraithPower=(HEROES.bone.damage*(1+p.ranks[0]*.22))*0.75;
     this.shoot(this.rng()*Math.PI*2,wraithPower,26,1,false,{x:e.x,z:e.z},{kind:'wraithSpirit',source:'reaperSoul',life:2.2});
@@ -1261,10 +1286,11 @@ if(zone.warn>0)continue;
     this.emit('crownUnlocked',{name:'Crown of the Ascended'});
    }const bounty=Math.round((45+this.worldIndex*18+this.cycle*15)*(mutator.reward||1));this.gold+=bounty;this.earned+=bounty;this.drop('bosscore',e.x,e.z,0,'legendary');this.drop('gold',e.x-.6,e.z,15,'rare');this.drop('gold',e.x+.6,e.z,15,'rare');this.drop('potion',e.x+.8,e.z,30,'epic');if(this.ranked&&this.biome===2){this.state='victory';this.emit('end',{victory:true});}else if(this.ranked){advance=true;}else if(this.biome===3||this.biome===7){this.state='convergence';this.emit('convergence',{cycle:this.cycle,victory:true,canContinueRift:true,biome:this.biome});}else if(this.biome===2&&!this.endless){this.state='convergence';this.emit('convergence',{cycle:this.cycle,canEnterVoid:true,biome:this.biome});}else{this.openPostBossStory();}}}
   this.enemies=this.enemies.filter(e=>e.hp>0);if(advance){this.biome++;this.worldIndex=this.biome;this.regionStart=this.time;this.bossSpawned=false;this.wavePhase='combat';this.enemies=[];this.bolts=[];this.zones=[];p.revives=0;if(this.companion){this.companion.x=p.x-1.2;this.companion.z=p.z-1.2;}this.visitedRooms=new Set([4]);this.currentRoom=4;this.initRoomEvents();this.initBounty();this.emit('region',{name:REGIONS[this.biome].name});this.prepareMerchant();}
-  if(!bossDefeated&&this.state==='playing'&&this.wavePhase==='combat'&&this.waveKilled>=this.waveTotal&&this.enemies.length===0){const wBonusGold=25+this.globalWave*5;this.gold+=wBonusGold;this.earned+=wBonusGold;p.xp+=35;this.emit('waveComplete',{wave:this.globalWave,world:REGIONS[this.biome].name,goldBonus:wBonusGold});if(this.waveInWorld>=WAVES_PER_WORLD){this.openPreBossStory();}else{this.enterForge(false);}}
+  const waveAlive=this.enemies.filter(e=>!e.boss&&!e.fromVault&&!e.fromBoss&&e.hp>0).length;
+  if(!bossDefeated&&this.state==='playing'&&this.wavePhase==='combat'&&((this.waveKilled>=this.waveTotal)||(this.waveSpawned>=this.waveTotal&&waveAlive===0))&&waveAlive===0){const wBonusGold=25+this.globalWave*5;this.gold+=wBonusGold;this.earned+=wBonusGold;p.xp+=35;this.emit('waveComplete',{wave:this.globalWave,world:REGIONS[this.biome].name,goldBonus:wBonusGold});if(this.waveInWorld>=WAVES_PER_WORLD){this.openPreBossStory();}else{this.enterForge(false);}}
   for(const l of this.loot){l.age+=dt;if(l.y>0||l.vy>0){l.vy-=12*dt;l.y+=l.vy*dt;l.x+=l.vx*dt;l.z+=l.vz*dt;l.vx*=Math.pow(.08,dt);l.vz*=Math.pow(.08,dt);if(l.y<=0){l.y=0;if(Math.abs(l.vy)>1){l.vy=-l.vy*.32;}else l.vy=0;}}let d=dist(l,p);if(l.age>.28&&l.y<.15&&d<p.magnet)l.magnet=true;if(l.magnet&&clearLine(l,p)){const step=Math.min(d,dt*(9+l.age*1.5));l.x+=(p.x-l.x)/Math.max(.01,d)*step;l.z+=(p.z-l.z)/Math.max(.01,d)*step;l.y=approach(l.y,.55,dt*3);}if(dist(l,p)<.65){l.taken=true;if(l.kind==='xp')p.xp+=l.value;else if(l.kind==='potion')p.hp=Math.min(p.maxHp,p.hp+l.value);else if(l.kind==='mote'){p.xp+=l.value;p.ignition=5;this.effect(p.x,p.z,0xff7034,2.2,'burst',.4);this.emit('motePickup',{kind:'mote'});}else if(l.kind==='spark'){p.xp+=l.value;p.stamina=100;p.tempest=4;this.effect(p.x,p.z,0x6ae2ff,2.2,'pulse',.4);this.emit('motePickup',{kind:'spark'});}else if(l.kind==='aegis'){p.xp+=l.value;p.shield+=25;for(const o of this.loot)o.magnet=true;this.effect(p.x,p.z,0x80ffb0,4,'shield',.5);this.emit('motePickup',{kind:'aegis'});}else if(l.kind==='toxic'){p.xp+=l.value;this.zones.push({id:++this.id,x:p.x,z:p.z,life:3,warn:0,radius:3.5,enemy:false,kind:'miasma'});this.emit('motePickup',{kind:'toxic'});}else if(l.kind==='bosscore'){p.cores=(p.cores||0)+1;this.checkWeaponMorph();this.effect(p.x,p.z,0xffd700,4,'ultimate',.8);this.emit('pickup',{kind:'bosscore'});}else if(l.kind==='crest'){p.xp+=l.value;p.skills=[0,0];p.hp=Math.min(p.maxHp,p.hp+30);this.effect(p.x,p.z,0xffd700,5,'ultimate',.7);this.emit('motePickup',{kind:'crest'});}else if(l.kind==='chest'){const value=16+Math.floor(this.rng()*10);this.gold+=value;this.earned+=value;if(this.rng()<.25)p.hp=Math.min(p.maxHp,p.hp+25);this.emit('chest',{value});}else if(l.kind==='gold'){this.gold+=l.value;this.earned+=l.value;if(p.relicSets?.midasGreed){p.midasRush=4.0;for(const o of this.loot)if(!o.taken)o.magnet=true;this.effect(p.x,p.z,0xfbbf24,2.5,'pulse',.4);this.emit('midasGreedTrigger',{gold:l.value});}}this.effect(l.x,l.z,l.kind==='gold'?0xe0b65b:l.kind==='potion'?0xdc6b62:0xa9dbc8,1.5,'pickup',.35);this.emit('pickup',{kind:l.kind,value:l.value});}}
   this.loot=this.loot.filter(l=>!l.taken);if(p.level===1&&this.time>=50)p.xp=Math.max(p.xp,p.need);if(p.xp>=p.need&&this.state==='playing'){const nextNeed=lv=>lv<=10?Math.round(95+Math.pow(lv-1,1.55)*55):Math.round(95+Math.pow(9,1.55)*55+(lv-10)*260+Math.pow(lv-10,1.35)*45);this.choices=upgradeOffers(this);p.xp-=p.need;p.level++;p.need=nextNeed(p.level);this.levelTimes.push(this.time);if(this.choices.length){this.state='upgrade';this.emit('level');}else{this.gold+=35;this.earned+=35;p.hp=Math.min(p.maxHp,p.hp+15);this.emit('level');}}
-  for(let i=0;i<this.effects.length;i++)this.effects[i].life-=dt;for(let i=0;i<this.corpses.length;i++)this.corpses[i].life-=dt;this.effects=this.effects.filter(e=>e.life>0);this.corpses=this.corpses.filter(e=>e.life>0);if(this.bolts.length>64)this.bolts.splice(0,this.bolts.length-64);if(this.zones.length>16)this.zones.splice(0,this.zones.length-16);
+  for(let i=0;i<this.effects.length;i++)this.effects[i].life-=dt;for(let i=0;i<this.corpses.length;i++)this.corpses[i].life-=dt;this.effects=this.effects.filter(e=>e.life>0);this.corpses=this.corpses.filter(e=>e.life>0);if(this.bolts.length>64)this.bolts.splice(0,this.bolts.length-64);this.pruneZones(16);
   
   for(const z of this.zones){
    if(z.kind==='gravityWell'){

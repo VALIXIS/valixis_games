@@ -17,10 +17,10 @@ const GAME_TITLE='Soul Ember — The Last Light';
 
 class DamageTextPool{
  constructor(container){this.container=container;this.pool=[];this.active=[];}
- get(){const el=this.pool.pop()||document.createElement('div');el.className='dmg-num';el.style.cssText='position:absolute;pointer-events:none;font:bold 14px/1 "system-ui",sans-serif;text-shadow:0 1px 3px #000;transition:none;z-index:40;';this.active.push(el);this.container.appendChild(el);return el;}
- spawn(x,y,amount,crit,reaction){const el=this.get();el.textContent=reaction?`${Math.round(amount)}!`:crit?`${Math.round(amount)}!`:Math.round(amount);el.style.color=reaction?'#38bdf8':crit?'#f5c842':'#e8dfc8';el.style.fontSize=reaction?'17px':crit?'18px':'13px';el.style.left=`${x}px`;el.style.top=`${y}px`;el.style.opacity='1';el._age=0;el._life=reaction?.9:crit?.8:.6;el._startY=y;}
- spawnGold(x,y,value){const el=this.get();el.textContent=`+${value}g`;el.style.color='#facc15';el.style.fontSize='13px';el.style.left=`${x}px`;el.style.top=`${y}px`;el.style.opacity='1';el._age=0;el._life=.7;el._startY=y;}
- update(dt){for(let i=this.active.length-1;i>=0;i--){const el=this.active[i];el._age+=dt;const t=el._age/el._life;el.style.top=`${el._startY-t*34}px`;el.style.opacity=`${1-Math.pow(t,1.5)}`;if(el._age>=el._life){el.remove();this.pool.push(el);this.active.splice(i,1);}}}
+ get(maxActive=18){if(this.active.length>=maxActive){const oldest=this.active.shift();oldest.remove();return oldest;}const el=this.pool.pop()||document.createElement('div');el.className='dmg-num';el.style.cssText='position:absolute;left:0;top:0;pointer-events:none;will-change:transform,opacity;font:bold 14px/1 "system-ui",sans-serif;text-shadow:0 1px 3px #000;transition:none;z-index:40;';this.active.push(el);this.container.appendChild(el);return el;}
+ spawn(x,y,amount,crit,reaction,maxActive=18){const el=this.get(maxActive);el.textContent=reaction||crit?`${Math.round(amount)}!`:Math.round(amount);el.style.color=reaction?'#38bdf8':crit?'#f5c842':'#e8dfc8';el.style.fontSize=reaction?'17px':crit?'18px':'13px';el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;el.style.opacity='1';el._age=0;el._life=reaction?.9:crit?.8:.6;el._startX=Math.round(x);el._startY=Math.round(y);}
+ spawnGold(x,y,value,maxActive=18){const el=this.get(maxActive);el.textContent=`+${value}g`;el.style.color='#facc15';el.style.fontSize='13px';el.style.transform=`translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;el.style.opacity='1';el._age=0;el._life=.7;el._startX=Math.round(x);el._startY=Math.round(y);}
+ update(dt){for(let i=this.active.length-1;i>=0;i--){const el=this.active[i];el._age+=dt;const t=el._age/el._life;el.style.transform=`translate3d(${el._startX}px,${Math.round(el._startY-t*34)}px,0)`;el.style.opacity=`${1-Math.pow(t,1.5)}`;if(el._age>=el._life){el.remove();this.pool.push(el);this.active.splice(i,1);}}}
  clear(){for(const el of this.active){el.remove();this.pool.push(el);}this.active=[];}
 }
 
@@ -30,7 +30,7 @@ if(activeChallenge){hero=activeChallenge.hero;progress.selected=hero;}
 
 function save(){if(!saveProgress(progress))toast('Progress cannot be saved on this device.',true);}
 function telemetryMilestone(name,val){try{window.ValixisTelemetry?.milestone?.('soul-ember',name,val);}catch{}}
-function setButtonLabel(id,text){const btn=$(id);if(!btn)return;const lbl=btn.querySelector('.btn-label');if(lbl)lbl.textContent=text;else btn.textContent=text;}
+function setButtonLabel(id,text){const btn=$(id);if(!btn)return;const lbl=btn.querySelector('.btn-label')||btn;if(lbl.textContent!==text)lbl.textContent=text;}
 function syncMuteIcons(){const svg=progress.muted?ICON_SOUND_OFF:ICON_SOUND_ON,label=progress.muted?'Unmute audio':'Mute audio';for(const id of ['menu-mute','hud-mute']){const el=$(id);if(el){el.innerHTML=svg;el.setAttribute('aria-label',label);el.title=label;}}}
 function toggleMute(){progress.muted=!progress.muted;applyAudio();syncMuteIcons();save();toast(progress.muted?'Audio muted':'Audio enabled',true);}
 function toast(text,priority=false){if(!text)return;const nowMs=performance.now();if(!priority&&text===lastToastMsg&&nowMs-lastToastAt<1600)return;if(!priority&&nowMs-lastToastAt<650)return;lastToastAt=nowMs;lastToastMsg=text;$('toast').textContent=text;$('toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.remove('visible'),2400);}
@@ -257,7 +257,7 @@ document.addEventListener('keydown',e=>{
  else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus?.();}
 });
 function formatTime(s){return `${Math.floor(s/60).toString().padStart(2,'0')}:${Math.floor(s%60).toString().padStart(2,'0')}`;}
-const ROOM_NAMES=['Reliquary','Hall of Ash','Ossuary','West Cloister','Ember Cathedral','East Cloister','Forgotten Vault','Processional Hall','The Sepulchre'];let lastComboRank='D';
+const ROOM_NAMES=['Reliquary','Hall of Ash','Ossuary','West Cloister','Ember Cathedral','East Cloister','Forgotten Vault','Processional Hall','The Sepulchre'];let lastComboRank='D',lastComboKey='',_minimapCells=null,_shopBtnLabel=null,_compassNeedle=null,_compassText=null;
 function cooldownLabel(skill,value,key){return value>0?`${skill.name} ${value.toFixed(1)}s`:`${skill.name} [${key}]`;}
 function hud(){
  if(!game||!game.player)return;
@@ -285,8 +285,8 @@ function hud(){
  setButtonLabel('skill-1',cooldownLabel(skills[1],p.skills[1],isGP?'Y':formatKey(kb.skill1)));
  setButtonLabel('ultimate',p.ult>=100?`${HEROES[game.hero].ultName} [${isGP?'B':formatKey(kb.ultimate)}]`:`Signature ${Math.floor(p.ult)}%`);
  setButtonLabel('dash',p.stamina>=p.dashCost?(isGP?'Dodge [A]':`Dodge [${formatKey(kb.dash)}]`):'Recovering');
- const shopBtn=document.querySelector('[data-action="shop"]');
- if(shopBtn){const sl=shopBtn.querySelector('.btn-label');const txt=isGP?'Build [LB]':`Build [${formatKey(kb.shop)}]`;if(sl)sl.textContent=txt;else shopBtn.textContent=txt;}
+ if(!_shopBtnLabel){const sb=document.querySelector('[data-action="shop"]');_shopBtnLabel=sb?.querySelector('.btn-label')||sb;}
+ if(_shopBtnLabel){const txt=isGP?'Build [LB]':`Build [${formatKey(kb.shop)}]`;if(_shopBtnLabel.textContent!==txt)_shopBtnLabel.textContent=txt;}
  const iPill=$('interact-pill'),evNear=nearbyRoomEvent();
  if(iPill){
   if(evNear){iPill.hidden=false;iPill.textContent=`F · ${evNear.type==='altar'?'Cursed Altar':evNear.type==='campfire'?'Sacred Embers':'Summon Stone'}`;}
@@ -307,25 +307,37 @@ function hud(){
  const ranks=['D','C','B','A','S','SS','SSS'],cm=$('combo-meter');
  if(cm){
   if(game.comboRank!=='D'){
-   cm.hidden=false;cm.className='combo-meter rank-'+game.comboRank.toLowerCase();cm.innerHTML=`<span class="combo-rank">${game.comboRank}</span><small>${Math.round(game.comboScore)} FLOW</small>`;
+   const cScore=Math.round(game.comboScore),cKey=`${game.comboRank}:${cScore}`;
+   cm.hidden=false;
+   if(cKey!==lastComboKey){lastComboKey=cKey;cm.className='combo-meter rank-'+game.comboRank.toLowerCase();cm.innerHTML=`<span class="combo-rank">${game.comboRank}</span><small>${cScore} FLOW</small>`;}
    if(ranks.indexOf(game.comboRank)>ranks.indexOf(lastComboRank)){AudioSys.play('comboRank',{rank:game.comboRank});cm.classList.remove('combo-flare');void cm.offsetWidth;cm.classList.add('combo-flare');setTimeout(()=>cm.classList.remove('combo-flare'),650);}
-  }else cm.hidden=true;lastComboRank=game.comboRank;
+  }else{cm.hidden=true;lastComboKey='';}lastComboRank=game.comboRank;
  }
  const maxCd0=skills[0].cooldown/p.skillRate,cdPct0=Math.max(0,Math.min(100,(p.skills[0]/maxCd0)*100)),s0=$('skill-0');if(s0){s0.style.setProperty('--cd',`${cdPct0.toFixed(1)}%`);s0.style.setProperty('--cd-active',p.skills[0]>0?'1':'0');}
  const maxCd1=skills[1].cooldown/p.skillRate,cdPct1=Math.max(0,Math.min(100,(p.skills[1]/maxCd1)*100)),s1=$('skill-1');if(s1){s1.style.setProperty('--cd',`${cdPct1.toFixed(1)}%`);s1.style.setProperty('--cd-active',p.skills[1]>0?'1':'0');}
  const dashActive=p.stamina<p.dashCost,dashPct=Math.max(0,Math.min(100,(1-p.stamina/p.dashCost)*100)),dashEl=$('dash');if(dashEl){dashEl.style.setProperty('--cd',`${dashPct.toFixed(1)}%`);dashEl.style.setProperty('--cd-active',dashActive?'1':'0');}
  const minimap=$('minimap');
  if(minimap){
+  if(!_minimapCells)_minimapCells=[...minimap.querySelectorAll('.minimap-cell')];
   const cur=game.currentRoom??4,visited=game.visitedRooms||new Set([4]),bossRoom=boss?Math.max(-1,Math.min(1,Math.round(boss.z/28)))*3+Math.max(-1,Math.min(1,Math.round(boss.x/28)))+4:-1;
-  minimap.querySelectorAll('.minimap-cell').forEach((cell,idx)=>{const ev=game.roomEvents?.[idx];cell.classList.toggle('visited',visited.has(idx));cell.classList.toggle('current',idx===cur);cell.classList.toggle('boss-active',idx===bossRoom&&!!boss);cell.classList.toggle('altar',ev?.type==='altar');cell.classList.toggle('vault',ev?.type==='vault');cell.classList.toggle('campfire',ev?.type==='campfire');cell.classList.toggle('trial-active',ev?.type==='vault'&&ev.state==='active');cell.classList.toggle('cleared',!!(ev?.used||ev?.state==='cleared'));});
-  const label=$('minimap-label');if(label){const ev=game.roomEvents?.[cur];const evTag=ev?` · ${ev.type==='altar'?'Altar':ev.type==='vault'?(ev.state==='active'?`Trial ${Math.ceil(ev.timer)}s`:'Vault'):'Campfire'}`:'';label.textContent=(ROOM_NAMES[cur]||'Sanctuary')+evTag;}
+  _minimapCells.forEach((cell,idx)=>{const ev=game.roomEvents?.[idx];cell.classList.toggle('visited',visited.has(idx));cell.classList.toggle('current',idx===cur);cell.classList.toggle('boss-active',idx===bossRoom&&!!boss);cell.classList.toggle('altar',ev?.type==='altar');cell.classList.toggle('vault',ev?.type==='vault');cell.classList.toggle('campfire',ev?.type==='campfire');cell.classList.toggle('trial-active',ev?.type==='vault'&&ev.state==='active');cell.classList.toggle('cleared',!!(ev?.used||ev?.state==='cleared'));cell.classList.toggle('shrine-unused',!!(ev&&!ev.used&&ev.state!=='cleared'&&['altar','campfire','summonStone'].includes(ev.type)));});
+  const label=$('minimap-label');if(label){const ev=game.roomEvents?.[cur];const evTag=ev?` · ${ev.type==='altar'?'Altar':ev.type==='vault'?(ev.state==='active'?`Trial ${Math.ceil(ev.timer)}s`:'Vault'):'Campfire'}`:'';const txt=(ROOM_NAMES[cur]||'Sanctuary')+evTag;if(label.textContent!==txt)label.textContent=txt;}
  }
  const compass=$('boss-compass');
  if(compass){
-  if(boss&&scene){
-   const bpos=scene.toScreen(boss.x,1.2,boss.z),off=!bpos.visible||bpos.x<60||bpos.x>innerWidth-60||bpos.y<60||bpos.y>innerHeight-60;
-   if(off){compass.hidden=false;const margin=48,cx=innerWidth/2,cy=innerHeight/2,dx=bpos.x-cx,dy=bpos.y-cy,angle=Math.atan2(dy,dx),hw=innerWidth/2-margin,hh=innerHeight/2-margin,scale=Math.min(Math.abs(hw/(Math.cos(angle)||0.001)),Math.abs(hh/(Math.sin(angle)||0.001)));let px=cx+Math.cos(angle)*scale,py=cy+Math.sin(angle)*scale;if(py<115&&px<340)py=120;if(py<105&&px>innerWidth-340)py=108;compass.style.left=`${px}px`;compass.style.top=`${py}px`;const needle=compass.querySelector('.compass-needle');if(needle)needle.style.transform=`rotate(${angle+Math.PI/2}rad)`;const text=compass.querySelector('.compass-text');if(text)text.textContent=`${MONSTERS[boss.type]?.name.toUpperCase()||'GUARDIAN'} · ${Math.round(Math.hypot(boss.x-p.x,boss.z-p.z))}M`;}
-   else compass.hidden=true;
+  const guideTarget=boss||game.getWaveGuideTarget?.();
+  if(guideTarget&&scene){
+   const bpos=scene.toScreen(guideTarget.x,1.2,guideTarget.z),off=!bpos.visible||bpos.x<60||bpos.x>innerWidth-60||bpos.y<60||bpos.y>innerHeight-60;
+   if(off){
+    compass.hidden=false;compass.classList.toggle('is-wave-guide',!boss);
+    const margin=48,cx=innerWidth/2,cy=innerHeight/2,dx=bpos.x-cx,dy=bpos.y-cy,angle=Math.atan2(dy,dx),hw=innerWidth/2-margin,hh=innerHeight/2-margin,scale=Math.min(Math.abs(hw/(Math.cos(angle)||0.001)),Math.abs(hh/(Math.sin(angle)||0.001)));
+    let px=cx+Math.cos(angle)*scale,py=cy+Math.sin(angle)*scale;if(py<115&&px<340)py=120;if(py<105&&px>innerWidth-340)py=108;
+    compass.style.left=`${px}px`;compass.style.top=`${py}px`;
+    if(!_compassNeedle)_compassNeedle=compass.querySelector('.compass-needle');
+    if(!_compassText)_compassText=compass.querySelector('.compass-text');
+    if(_compassNeedle)_compassNeedle.style.transform=`rotate(${angle+Math.PI/2}rad)`;
+    if(_compassText){const distM=Math.round(Math.hypot(guideTarget.x-p.x,guideTarget.z-p.z));_compassText.textContent=boss?`${MONSTERS[boss.type]?.name.toUpperCase()||'GUARDIAN'} · ${distM}M`:`FOE · ${distM}M`;}
+   }else compass.hidden=true;
   }else compass.hidden=true;
  }
 }
@@ -379,13 +391,13 @@ if(e.type==='bossPhase'){toast(`${e.name} enters phase ${e.phase}.`,true);AudioS
 if(e.type==='bossSpecial')toast(`${e.name}: ${e.title}`,true);
 if(e.type==='region')toast(e.name,true);
 if(e.type==='revive')toast('The Grave Thread refuses death.',true);
-if(e.type==='perfectDodge'){AudioSys.play('perfectDodge',e);toast('EMBER FLASH — +8 Ward & Stamina',true);document.body.classList.add('ember-flash');setTimeout(()=>document.body.classList.remove('ember-flash'),420);}
-if(e.type==='guardBreak'){AudioSys.play('guardBreak',e);toast('Guard shattered.');}
+if(e.type==='perfectDodge'){AudioSys.play('perfectDodge',e);scene?.triggerImpact?.('perfectDodge',game?.player?.x,game?.player?.z);toast('EMBER FLASH — +8 Ward & Stamina',true);document.body.classList.add('ember-flash');setTimeout(()=>document.body.classList.remove('ember-flash'),420);}
+if(e.type==='guardBreak'){AudioSys.play('guardBreak',e);scene?.triggerImpact?.('guardBreak',e.x,e.z);toast('Guard shattered.');}
 if(e.type==='motePickup'){AudioSys.play('motePickup',e);const labels={mote:'Blazing Mote: ignition active.',spark:'Tempest Spark: speed surge.',aegis:'Aegis Shard: ward & magnet pulse.',toxic:'Toxic Spore: miasma detonation.',crest:'Elite Crest: XP surge & cooldowns reset.'};if(labels[e.kind])toast(labels[e.kind]);}
-if(e.type==='damage'&&e.crit&&e.source==='finisher'){document.body.classList.add('crit-flash');setTimeout(()=>document.body.classList.remove('crit-flash'),90);}
-if(e.type==='damage'&&progress.damageNumbers&&scene&&game&&e.amount>=1){const pos=scene.toScreen(e.x,1.4,e.z);if(pos.visible)dmgPool?.spawn(pos.x,pos.y,e.amount,e.crit,e.source==='reaction');}
+if(e.type==='damage'&&e.crit){scene?.triggerImpact?.('crit',e.x,e.z);if(e.source==='finisher'){document.body.classList.add('crit-flash');setTimeout(()=>document.body.classList.remove('crit-flash'),90);}}
+if(e.type==='damage'&&progress.damageNumbers&&scene&&game&&e.amount>=1){const pos=scene.toScreen(e.x,1.4,e.z);if(pos.visible)dmgPool?.spawn(pos.x,pos.y,e.amount,e.crit,e.source==='reaction',game.highVisuals?28:16);}
 if(e.type==='hurt'&&game?.player&&game.player.hp/game.player.maxHp<.3&&!progress.muted)AudioSys.heartbeat?.(1-game.player.hp/game.player.maxHp);
-if(!progress.muted){if(['shoot','skill','hurt','dash','ultimate','chest','enemyCue'].includes(e.type)){const panE={...e};if(progress.spatialAudio&&game&&(e.type==='enemyCue')&&e.ex!==undefined)panE.pan=AudioSys.panFromPlayer?.(e.ex,e.ez,game.player.x,game.player.z)||0;AudioSys.play(e.type,panE);}if(e.type==='pickup'){if(['gold','potion','bosscore'].includes(e.kind))AudioSys.play(e.type,e);if(e.kind==='gold'&&progress.damageNumbers&&scene&&game){const pos=scene.toScreen(game.player.x+(Math.random()*.8-.4),.8,game.player.z+(Math.random()*.8-.4));if(pos.visible)dmgPool?.spawnGold(pos.x,pos.y,e.value);}}}}const boss=game.enemies.some(e=>e.boss),nextScene=game.state==='paused'||game.state==='convergence'?'menu':boss?'boss':game.player.hp/game.player.maxHp<.3||game.director.tier>=3?'danger':'exploration';if(nextScene!==audioScene){audioScene=nextScene;AudioSys.setScene(nextScene);}if(AudioSys.biome!==game.biome)AudioSys.setBiomeAmbience?.(game.biome);hudClock+=dt;if(hudClock>.1){hud();hudClock=0;}}dmgPool?.update(dt);try{scene?.draw(game,now/1000,hero,progress.reduced,progress.colorblind);}catch(err){console.error('Render error:',err);}}catch(frameErr){console.error('Frame error:',frameErr);}finally{requestAnimationFrame(frame);}}
+if(!progress.muted){if(['shoot','skill','hurt','dash','ultimate','chest','enemyCue'].includes(e.type)){const panE={...e};if(progress.spatialAudio&&game&&(e.type==='enemyCue')&&e.ex!==undefined)panE.pan=AudioSys.panFromPlayer?.(e.ex,e.ez,game.player.x,game.player.z)||0;AudioSys.play(e.type,panE);}if(e.type==='pickup'){if(['gold','potion','bosscore'].includes(e.kind))AudioSys.play(e.type,e);if(e.kind==='gold'&&progress.damageNumbers&&scene&&game){const pos=scene.toScreen(game.player.x+(Math.random()*.8-.4),.8,game.player.z+(Math.random()*.8-.4));if(pos.visible)dmgPool?.spawnGold(pos.x,pos.y,e.value,game.highVisuals?28:16);}}}}const boss=game.enemies.some(e=>e.boss),nextScene=game.state==='paused'||game.state==='convergence'?'menu':boss?'boss':game.player.hp/game.player.maxHp<.3||game.director.tier>=3?'danger':'exploration';if(nextScene!==audioScene){audioScene=nextScene;AudioSys.setScene(nextScene);}if(AudioSys.biome!==game.biome)AudioSys.setBiomeAmbience?.(game.biome);hudClock+=dt;if(hudClock>.1){hud();hudClock=0;}}dmgPool?.update(dt);try{scene?.draw(game,now/1000,hero,progress.reduced,progress.colorblind);}catch(err){console.error('Render error:',err);}}catch(frameErr){console.error('Frame error:',frameErr);}finally{requestAnimationFrame(frame);}}
 requestAnimationFrame(frame);
 document.addEventListener('pointerover',e=>{if(e.target.closest('button')&&!progress.muted){applyAudio();AudioSys.play('uiHover');}});
 document.addEventListener('click',e=>{if(e.target.closest('button')&&!progress.muted){applyAudio();AudioSys.play('uiClick');}});

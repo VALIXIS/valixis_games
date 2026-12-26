@@ -517,8 +517,8 @@ export class Scene{
     this.mesh(data.phaseParts[1],this.geo.gem,ringGlow,[1.1,1.5,1.1],[Math.sin(a)*.95,1.7,Math.cos(a)*.95],'glass',true);
    }
   }
-  const shadow=new T.Mesh(this.geo.shadow,this.mat(0x111514,'cloth'));
-  shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;shadow.material.transparent=true;shadow.material.opacity=.42;
+  const shadow=new T.Mesh(this.geo.shadow,this.decalMat(0x050806,.42));
+  shadow.rotation.x=-Math.PI/2;shadow.position.y=.035;
   g.add(shadow);g.scale.setScalar(spec.scale||1);return g;
  }
  companionMesh(){
@@ -776,7 +776,46 @@ export class Scene{
    for(let i=0;i<len;i++)mesh.setMatrixAt(i,g.matrices[i]);
    mesh.instanceMatrix.needsUpdate=true;
   }
-  for(const[key,mesh]of this.batches){const g=groups.get(key);if(!g||!g.matrices.length)mesh.count=0;}
+  for(const[key,mesh]of this.batches){
+   const g=groups.get(key);
+   if(!g||!g.matrices.length){
+    mesh.count=0;
+    mesh.userData._idleFrames=(mesh.userData._idleFrames||0)+1;
+    if(mesh.userData._idleFrames>300){this.scene.remove(mesh);mesh.dispose();this.batches.delete(key);}
+   }else{
+    mesh.userData._idleFrames=0;
+   }
+  }
+ }
+ pruneBatches(maxIdle=0){
+  for(const[key,mesh]of this.batches){
+   if(mesh.count===0&&(mesh.userData._idleFrames||0)>=maxIdle){
+    this.scene.remove(mesh);mesh.dispose();this.batches.delete(key);
+   }
+  }
+ }
+ triggerImpact(kind,x,z){
+  if(kind==='crit'||kind==='guardBreak'||kind==='perfectDodge'){
+   this.hitstop=.035;
+   if(x!==undefined&&this.lastHeroPos){
+    const p=this.lastHeroPos,dx=x-p.x,dz=(z!==undefined?z:p.z)-p.z,d=Math.hypot(dx,dz)||1;
+    if(!this.cameraImpulse)this.cameraImpulse=new T.Vector2();
+    this.cameraImpulse.x=Math.max(-0.22,Math.min(0.22,this.cameraImpulse.x+(dx/d)*0.14));
+    this.cameraImpulse.y=Math.max(-0.22,Math.min(0.22,this.cameraImpulse.y+(dz/d)*0.14));
+   }
+  }
+ }
+ getPerfStats(){
+  const info=this.renderer?.info||{};
+  return{
+   calls:info.render?.calls||0,
+   triangles:info.render?.triangles||0,
+   geometries:info.memory?.geometries||0,
+   textures:info.memory?.textures||0,
+   materials:this.materials.size,
+   batches:this.batches.size,
+   objects:this.objects.size
+  };
  }
  projectile(kind,color,enemy=false){
   const group=new T.Group();let mesh;
@@ -824,18 +863,6 @@ export class Scene{
   if(!this.cameraImpulse)this.cameraImpulse=new T.Vector2();
   const low=reduced||this.reducedQuality,p=game?.player||{id:'hero',x:0,z:0,dx:0,dz:1,vx:0,vz:0,moving:false};
   this.lastHeroPos={x:p.x,z:p.z};
-  if(game){
-   for(const ev of game.events){
-    if((ev.type==='damage'&&ev.crit)||ev.type==='guardBreak'||ev.type==='perfectDodge'){
-     this.hitstop=.035;
-     if(ev.x!==undefined){
-      const dx=ev.x-p.x,dz=(ev.z!==undefined?ev.z:p.z)-p.z,d=Math.hypot(dx,dz)||1;
-      this.cameraImpulse.x+=(dx/d)*0.16;
-      this.cameraImpulse.y+=(dz/d)*0.16;
-     }
-    }
-   }
-  }
   if(this.hitstop>0){this.hitstop=0;}
   const biome=game?.biome||0,active=game?.hero||hero,spec=modelFor(active);
   const activeBoss=game?.enemies?.find(e=>e.boss&&e.hp>0);
@@ -853,6 +880,7 @@ export class Scene{
   // Dynamic Biome & Boss Atmospheric Shading
   const torchActive=!!game?.torchRadius;
   if(this.lastBiome!==biome||this.lastBossActive!==bossActive||this.lastTorch!==torchActive){
+   const biomeChanged=this.lastBiome!==biome;
    this.lastBiome=biome;this.lastBossActive=bossActive;this.lastTorch=torchActive;
    const baseFog=[0x282422,0x1c2b2c,0x282c22,0x090618,0x2d1f11,0x112230,0x26110e,0x140b26][biome%8]||0x090618;
    const bossFog=[0x38120b,0x0f2425,0x1c2b12,0x1f0b3b,0x3d2208,0x0e2a40,0x3b130a,0x250e42][biome%8]||0x1f0b3b;
@@ -866,6 +894,7 @@ export class Scene{
     this.dungeon.floorMaterial.metalness=0.0;
    }
    this.scene.fog.color.setHex(game?.torchRadius?0x050408:fogColor);this.scene.background.copy(this.scene.fog.color);
+   if(biomeChanged){this.pruneBatches(0);try{this.renderer.compile?.(this.scene,this.camera);}catch{}}
   }
 
   // Camera System: Dynamic Look-Ahead, Boss Midpoint Framing & Multi-Frequency Trauma Shake
@@ -1080,9 +1109,15 @@ export class Scene{
   });
   for(const z of game?.zones||[])sync(`zone:${z.id}`,()=>{
    const colors={burn:0xdc6f3f,briar:0x829459,miasma:0x8ca44d,poison:0x75934d,web:0xb9c6b1,whirlpool:0x548fa2,curse:0x9d62ad,egg:0x8da45d,seed:0x91a65e,thorn:0x7d914d,flame:0xf16e36,collapse:0xc85f45,fault:0xd4af37,acidPool:0x65a30d,harmonicShock:0xfef08a,stormArc:0x38bdf8,gravityWell:0x8b5cf6,timeDilation:0x6366f1,voidRift:0x581c87,singularity:0x1e1b4b};
-   const material=new T.MeshBasicMaterial({color:colors[z.kind]||(z.enemy?0xb65b44:0x8cac64),transparent:true,opacity:z.warn>0?.2:(z.enemy?.13:.22),depthWrite:false,side:T.DoubleSide});
-   const o=new T.Mesh(this.geo.shadow,material);o.rotation.x=-Math.PI/2;return o;
+   const col=colors[z.kind]||(z.enemy?0xb65b44:0x8cac64);
+   const op=z.warn>0?.2:(z.enemy?.14:.22);
+   const o=new T.Mesh(this.geo.decalDisk,this.decalMat(col,op));
+   o.userData._zoneColor=col;
+   o.userData._zoneOp=op;
+   return o;
   },o=>{
+   const op=z.warn>0?.2:(z.enemy?.14:.22);
+   if(o.userData._zoneOp!==op){o.material=this.decalMat(o.userData._zoneColor,op);o.userData._zoneOp=op;}
    o.position.set(z.x,.055,z.z);
    const pulse=z.warn>0?Math.sin(clock*13+z.id)*.045:Math.sin(clock*4+z.id)*.018;
    o.scale.setScalar(z.radius*(1+(reduced?0:pulse)));
