@@ -68,7 +68,7 @@ for (const dir of ["soul-ember", "soul_ember"]) {
     writeFileSync(swPath, sw);
   }
 }
-for (const name of ["about", "privacy", "terms", "contact", "road-riot", "dead-signal", "pulse-breaker", "signal-dash", "skyline-baron", "ladders-of-fate", "quad-connect", "tile-merge", "valixis-chess", "reversi-flip", "valixis-checkers", "neon-mines", "crown-cross", "memory-vault", "neon-snake", "tic-tac-arena", "valixis-sudoku", "fleet-grid", "five-stone", "dice-poker", "pebble-pit", "word-quest", "disc-spire", "nim-arena", "signal-toggle", "hex-slide", "simon-echo", "color-flood", "master-code", "peg-solitaire", "assets"])
+for (const name of ["about", "privacy", "terms", "contact", "road-riot", "pulse-breaker", "signal-dash", "skyline-baron", "ladders-of-fate", "quad-connect", "tile-merge", "valixis-chess", "reversi-flip", "valixis-checkers", "neon-mines", "crown-cross", "memory-vault", "neon-snake", "tic-tac-arena", "valixis-sudoku", "fleet-grid", "five-stone", "dice-poker", "pebble-pit", "word-quest", "disc-spire", "nim-arena", "signal-toggle", "hex-slide", "simon-echo", "color-flood", "master-code", "peg-solitaire", "assets"])
   if (existsSync(join(root, name)))
     cpSync(join(root, name), join(out, name), {
       recursive: true,
@@ -80,6 +80,19 @@ for (const name of ["about", "privacy", "terms", "contact", "road-riot", "dead-s
         return true;
       },
     });
+// Publish the standalone web version (dead-signal-web/) at /dead-signal/
+// so mobile Capacitor files in dead-signal/ never leak into the web arcade.
+if (existsSync(join(root, "dead-signal-web")))
+  cpSync(join(root, "dead-signal-web"), join(out, "dead-signal"), {
+    recursive: true,
+    filter: (source) => {
+      const name = basename(source);
+      if (name.startsWith(".") || name === "node_modules") return false;
+      const normalized = source.replace(/\\/g, "/");
+      if (normalized.includes("/dead-signal-web/tools") || normalized.includes("/dead-signal-web/test")) return false;
+      return true;
+    },
+  });
 // Road Riot imports the local Three.js distribution; keep its existing URLs working.
 cpSync(join(root, "node_modules/three"), join(out, "node_modules/three"), {
   recursive: true,
