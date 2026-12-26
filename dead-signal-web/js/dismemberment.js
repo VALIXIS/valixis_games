@@ -44,21 +44,40 @@ export class GoreDebrisPool {
   initPool() {
     if (!this.scene || typeof THREE === 'undefined') return;
 
-    // Materials
-    const boneMat = new THREE.MeshStandardMaterial({ color: 0xd8d4cb, roughness: 0.65 });
-    const fleshMat = new THREE.MeshStandardMaterial({ color: 0x5c151c, roughness: 0.8 });
-    const darkClothMat = new THREE.MeshStandardMaterial({ color: 0x222622, roughness: 0.9 });
+    // Materials (wet gore, yellowed bone & dark tattered cloth)
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0xcfc7a6, roughness: 0.58 });
+    const fleshMat = new THREE.MeshStandardMaterial({ color: 0x4f0a10, roughness: 0.18, metalness: 0.08 });
+    const darkClothMat = new THREE.MeshStandardMaterial({ color: 0x222624, roughness: 0.92 });
 
-    // Geometries
-    const skullGeo = new THREE.SphereGeometry(0.12, 6, 6);
-    const armGeo = new THREE.CylinderGeometry(0.045, 0.055, 0.38, 6);
-    const legGeo = new THREE.CylinderGeometry(0.06, 0.075, 0.44, 6);
+    // Sculpted gore chunk builders (reused across pooled debris slots)
+    const makeSkullChunk = () => {
+      const grp = new THREE.Group();
+      const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.135, 8, 7), boneMat);
+      cranium.scale.set(0.95, 1.12, 1.04);
+      const goreCap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 5), fleshMat);
+      goreCap.position.set(0, -0.09, -0.01);
+      goreCap.scale.set(0.95, 0.48, 0.95);
+      const socket = new THREE.Mesh(new THREE.SphereGeometry(0.036, 5, 5), new THREE.MeshStandardMaterial({ color: 0x0b0506, roughness: 1 }));
+      socket.position.set(-0.045, 0.01, 0.11);
+      const socketR = socket.clone(); socketR.position.x = 0.045;
+      grp.add(cranium, goreCap, socket, socketR);
+      return grp;
+    };
+    const makeLimbChunk = (isLeg) => {
+      const grp = new THREE.Group();
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(isLeg ? 0.068 : 0.048, isLeg ? 0.052 : 0.036, isLeg ? 0.42 : 0.36, 7), isLeg ? darkClothMat : fleshMat);
+      const boneEnd = new THREE.Mesh(new THREE.ConeGeometry(isLeg ? 0.024 : 0.018, 0.11, 5), boneMat);
+      boneEnd.position.set(0, isLeg ? 0.24 : 0.21, 0);
+      const cuff = new THREE.Mesh(new THREE.SphereGeometry(isLeg ? 0.068 : 0.048, 6, 5), fleshMat);
+      cuff.position.set(0, isLeg ? 0.19 : 0.16, 0);
+      cuff.scale.set(1, 0.55, 1);
+      grp.add(shaft, boneEnd, cuff);
+      return grp;
+    };
 
     for (let i = 0; i < this.maxDebris; i++) {
       const type = i % 3 === 0 ? 'head' : i % 3 === 1 ? 'arm' : 'leg';
-      const geo = type === 'head' ? skullGeo : type === 'arm' ? armGeo : legGeo;
-      const mat = type === 'head' ? boneMat : type === 'arm' ? fleshMat : darkClothMat;
-      const mesh = new THREE.Mesh(geo, mat);
+      const mesh = type === 'head' ? makeSkullChunk() : makeLimbChunk(type === 'leg');
       mesh.visible = false;
       mesh.castShadow = true;
       this.scene.add(mesh);
@@ -298,6 +317,7 @@ export function severZombieLimb(zombie, limbId, hitPoint = null, shotDir = null,
           if (part) part.visible = false;
         }
       }
+      if (rig.stumps && rig.stumps.head) rig.stumps.head.visible = true;
     }
 
     // World position of neck stump (guaranteed >= 1.4m height, never ground)
@@ -327,6 +347,9 @@ export function severZombieLimb(zombie, limbId, hitPoint = null, shotDir = null,
     if (rig && rig[limbId] && rig[limbId].shoulder) {
       rig[limbId].shoulder.visible = false;
     }
+    if (rig && rig.stumps && rig.stumps[limbId]) {
+      rig.stumps[limbId].visible = true;
+    }
 
     const shoulderPos = pos.clone();
     const side = limbId === 'armL' ? -0.28 : 0.28;
@@ -353,6 +376,9 @@ export function severZombieLimb(zombie, limbId, hitPoint = null, shotDir = null,
       // Hide lower leg and foot, keeping thigh stump visible
       if (rig[limbId].knee) rig[limbId].knee.visible = false;
       else if (rig[limbId].hip) rig[limbId].hip.visible = false;
+    }
+    if (rig && rig.stumps && rig.stumps[limbId]) {
+      rig.stumps[limbId].visible = true;
     }
 
     const hipPos = pos.clone();

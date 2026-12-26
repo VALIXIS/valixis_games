@@ -160,7 +160,7 @@ export const BOSSES = [
   },
   {
     id: 'howler', name: 'THE HOWLER', base: 'runner',
-    hpMul: 38, dmgMul: 5.2, scaleMul: 1.22, speedMul: 0.72, scoreMul: 12,
+    hpMul: 38, dmgMul: 5.2, scaleMul: 1.9, speedMul: 0.72, scoreMul: 12,
     line: 'Fast. Loud. It closes before you can reload.',
     // Signature move: a committed, telegraphed straight-line charge.
     ability: 'charge',

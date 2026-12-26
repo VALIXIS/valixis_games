@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 // ---------------------------------------------------------------- textures
 
-function canvasTexture(size, paint) {
+function canvasTexture(size, paint, opts = {}) {
   if (typeof document === 'undefined') {
     return new THREE.Texture();
   }
@@ -17,7 +17,7 @@ function canvasTexture(size, paint) {
   canvas.height = size;
   paint(canvas.getContext('2d'), size);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.colorSpace = opts.linear ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
   return tex;
@@ -29,83 +29,310 @@ function cached(key, make) {
   return texCache.get(key);
 }
 
-// Necrotic skin: bruised base, pale specular mottling, veins, and dark open wounds.
+// Deterministic PRNG so procedural PBR maps & anatomy sculpting never flicker or drift.
+function seededRng(seed = 1) {
+  let a = (seed >>> 0) || 1;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Smooth cheap value-noise for organic vertex displacement (zero external deps).
+function hash3(ix, iy, iz, seed) {
+  let n = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(iz, 2147483647) ^ Math.imul(seed, 1274126177);
+  n = Math.imul(n ^ (n >>> 13), 1274126177);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
+// Necrotic skin albedo: cadaveric pallor, lividity bruising, capillary veins, peeling rot & wet gashes.
 export function skinTexture(hex) {
-  return cached(`skin${hex}`, () => canvasTexture(256, (ctx, s) => {
+  return cached(`skin_v2_${hex}`, () => canvasTexture(256, (ctx, s) => {
+    const rng = seededRng(typeof hex === 'number' ? hex : 0x6b7c68);
     const c = new THREE.Color(hex);
     ctx.fillStyle = `rgb(${(c.r * 255) | 0},${(c.g * 255) | 0},${(c.b * 255) | 0})`;
     ctx.fillRect(0, 0, s, s);
 
-    // Subtle bruised mottling & pallor variation
-    for (let i = 0; i < 650; i++) {
-      const a = 0.05 + Math.random() * 0.14;
-      const roll = Math.random();
-      ctx.fillStyle = roll > 0.62
-        ? `rgba(42,18,28,${a})`
-        : roll > 0.28
-          ? `rgba(28,22,18,${a})`
-          : `rgba(198,200,178,${a * 0.62})`;
-      const w = 3 + Math.random() * 11;
+    // Subdermal lividity pooling & jaundice/cyan rot patches
+    for (let i = 0; i < 820; i++) {
+      const a = 0.04 + rng() * 0.16;
+      const roll = rng();
+      ctx.fillStyle = roll > 0.72
+        ? `rgba(48,14,34,${a})`          // deep plum post-mortem lividity
+        : roll > 0.46
+          ? `rgba(24,28,22,${a})`        // necrotic olive-black decay
+          : roll > 0.24
+            ? `rgba(116,108,74,${a * 0.65})` // waxy jaundice
+            : `rgba(182,192,188,${a * 0.55})`; // cyan cadaveric pallor
+      const w = 3 + rng() * 14;
       ctx.beginPath();
-      ctx.ellipse(Math.random() * s, Math.random() * s, w, w * (0.45 + Math.random()), Math.random() * 3, 0, 6.3);
+      ctx.ellipse(rng() * s, rng() * s, w, w * (0.4 + rng() * 0.9), rng() * 3.14, 0, 6.29);
       ctx.fill();
     }
-    // Necrotic dark capillary veins
-    for (let v = 0; v < 34; v++) {
-      ctx.strokeStyle = `rgba(44,12,32,${0.25 + Math.random() * 0.28})`;
-      ctx.lineWidth = 0.7 + Math.random() * 1.1;
+    // Fine skin pores & mottled necrosis grain
+    for (let i = 0; i < 1100; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(18,10,12,0.12)' : 'rgba(210,214,200,0.06)';
+      ctx.fillRect(rng() * s, rng() * s, 1 + rng() * 2, 1 + rng() * 2);
+    }
+    // Branching dark capillary veins
+    for (let v = 0; v < 46; v++) {
+      ctx.strokeStyle = `rgba(34,8,28,${0.28 + rng() * 0.34})`;
+      ctx.lineWidth = 0.65 + rng() * 1.15;
+      let x = rng() * s;
+      let y = rng() * s;
       ctx.beginPath();
-      let x = Math.random() * s;
-      let y = Math.random() * s;
       ctx.moveTo(x, y);
-      for (let k = 0; k < 5; k++) {
-        x += (Math.random() - 0.5) * 34;
-        y += (Math.random() - 0.5) * 34;
+      for (let k = 0; k < 6; k++) {
+        x += (rng() - 0.5) * 32;
+        y += (rng() - 0.5) * 32;
         ctx.lineTo(x, y);
+        if (k === 2 && rng() > 0.45) {
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + (rng() - 0.5) * 18, y + (rng() - 0.5) * 18);
+          ctx.moveTo(x, y);
+        }
       }
       ctx.stroke();
     }
-    // Open lacerations & coagulated blood streaks
-    for (let w = 0; w < 9; w++) {
-      ctx.fillStyle = `rgba(68,8,10,${0.62 + Math.random() * 0.28})`;
+    // Deep lacerations with pale peeled epidermis rims & dark arterial blood streaks
+    for (let w = 0; w < 12; w++) {
+      const wx = rng() * s;
+      const wy = rng() * s;
+      const rx = 4 + rng() * 11;
+      const ry = 1.8 + rng() * 4.2;
+      const ang = rng() * 3.14;
+      ctx.fillStyle = 'rgba(155,148,132,0.34)';
       ctx.beginPath();
-      ctx.ellipse(Math.random() * s, Math.random() * s, 3 + Math.random() * 10, 2 + Math.random() * 5, Math.random() * 3, 0, 6.3);
+      ctx.ellipse(wx, wy, rx + 2.2, ry + 1.8, ang, 0, 6.29);
+      ctx.fill();
+      ctx.fillStyle = `rgba(74,7,11,${0.72 + rng() * 0.25})`;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, rx, ry, ang, 0, 6.29);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(30,2,4,0.82)';
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, rx * 0.62, ry * 0.45, ang, 0, 6.29);
+      ctx.fill();
+      // Coagulated drip trail
+      if (rng() > 0.35) {
+        ctx.fillStyle = 'rgba(66,6,10,0.46)';
+        ctx.fillRect(wx - 1.5, wy, 2 + rng() * 2.5, 10 + rng() * 26);
+      }
+    }
+  }));
+}
+
+// Paired linear roughness map: matte chalky dead skin (0.86-0.96) vs slick glistening wounds (0.14-0.28).
+export function skinRoughnessTexture(hex) {
+  return cached(`skin_r_${hex}`, () => canvasTexture(256, (ctx, s) => {
+    const rng = seededRng((typeof hex === 'number' ? hex : 0x6b7c68) + 911);
+    ctx.fillStyle = 'rgb(228,228,228)'; // ~0.89 matte dead epidermis
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 420; i++) {
+      const v = 195 + Math.floor(rng() * 52);
+      ctx.fillStyle = `rgba(${v},${v},${v},0.35)`;
+      const w = 4 + rng() * 14;
+      ctx.beginPath();
+      ctx.ellipse(rng() * s, rng() * s, w, w * 0.65, rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+    // Glossy damp veins & sweat/rot sheen
+    for (let v = 0; v < 46; v++) {
+      ctx.strokeStyle = 'rgba(95,95,95,0.42)';
+      ctx.lineWidth = 1.2 + rng() * 1.4;
+      let x = rng() * s; let y = rng() * s;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += (rng() - 0.5) * 32; y += (rng() - 0.5) * 32; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    // Fresh wet laceration gloss (dark = smooth reflective blood!)
+    const rngW = seededRng(typeof hex === 'number' ? hex : 0x6b7c68);
+    for (let i = 0; i < 820; i++) { rngW(); rngW(); rngW(); rngW(); rngW(); rngW(); }
+    for (let w = 0; w < 12; w++) {
+      ctx.fillStyle = 'rgba(34,34,34,0.92)';
+      const wx = rng() * s; const wy = rng() * s;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, 5 + rng() * 11, 2.5 + rng() * 4.5, rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+  }, { linear: true }));
+}
+
+// Paired linear bump map: sunken pores, vein ridges, and recessed open wound grooves.
+export function skinBumpTexture(hex) {
+  return cached(`skin_b_${hex}`, () => canvasTexture(256, (ctx, s) => {
+    const rng = seededRng((typeof hex === 'number' ? hex : 0x6b7c68) + 1777);
+    ctx.fillStyle = 'rgb(132,132,132)';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 1600; i++) {
+      const v = rng() > 0.5 ? 168 : 94;
+      ctx.fillStyle = `rgba(${v},${v},${v},0.3)`;
+      ctx.fillRect(rng() * s, rng() * s, 2 + rng() * 3, 2 + rng() * 3);
+    }
+    for (let v = 0; v < 46; v++) {
+      ctx.strokeStyle = 'rgba(215,215,215,0.45)';
+      ctx.lineWidth = 1.2 + rng();
+      let x = rng() * s; let y = rng() * s;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      for (let k = 0; k < 5; k++) { x += (rng() - 0.5) * 32; y += (rng() - 0.5) * 32; ctx.lineTo(x, y); }
+      ctx.stroke();
+    }
+    for (let w = 0; w < 12; w++) {
+      const wx = rng() * s; const wy = rng() * s;
+      const rx = 5 + rng() * 11; const ry = 2.2 + rng() * 4.2; const ang = rng() * 3.14;
+      ctx.fillStyle = 'rgba(210,210,210,0.65)';
+      ctx.beginPath(); ctx.ellipse(wx, wy, rx + 2, ry + 1.8, ang, 0, 6.29); ctx.fill();
+      ctx.fillStyle = 'rgba(32,32,32,0.88)';
+      ctx.beginPath(); ctx.ellipse(wx, wy, rx, ry, ang, 0, 6.29); ctx.fill();
+    }
+  }, { linear: true }));
+}
+
+// Torn fabric: gritty organic weave, soft dirt gradient, seam folds & dried gore (zero plaid stripes!).
+export function clothTexture(hex) {
+  return cached(`cloth_v3_${hex}`, () => canvasTexture(256, (ctx, s) => {
+    const rng = seededRng((typeof hex === 'number' ? hex : 0x3b4238) + 33);
+    const c = new THREE.Color(hex);
+    ctx.fillStyle = `rgb(${(c.r * 255) | 0},${(c.g * 255) | 0},${(c.b * 255) | 0})`;
+    ctx.fillRect(0, 0, s, s);
+    // Very subtle tonal weave (no harsh grid/corduroy lines!)
+    for (let i = 0; i < 1400; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.048)';
+      const w = rng() > 0.5 ? 2 : 1;
+      const h = rng() > 0.5 ? 1 : 2;
+      ctx.fillRect(rng() * s, rng() * s, w, h);
+    }
+    // Organic fabric wear & mottled grime patches
+    for (let i = 0; i < 95; i++) {
+      const a = 0.05 + rng() * 0.14;
+      ctx.fillStyle = rng() > 0.45 ? `rgba(18,15,12,${a})` : `rgba(210,206,195,${a * 0.35})`;
+      const rx = 8 + rng() * 28;
+      ctx.beginPath();
+      ctx.ellipse(rng() * s, rng() * s, rx, rx * (0.4 + rng() * 0.8), rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+    // Lower edge mud grime soaking upward
+    if (ctx.createLinearGradient) {
+      const grad = ctx.createLinearGradient(0, s * 0.48, 0, s);
+      if (grad && grad.addColorStop) {
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(1, 'rgba(18,10,8,0.52)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, s * 0.48, s, s * 0.52);
+      }
+    }
+    // Dried coagulated rust-brown blood streaks & small splatter
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = `rgba(${72 + Math.floor(rng() * 28)},${8 + Math.floor(rng() * 8)},${10 + Math.floor(rng() * 6)},${0.28 + rng() * 0.34})`;
+      ctx.beginPath();
+      ctx.ellipse(rng() * s, rng() * s, 5 + rng() * 18, 4 + rng() * 14, rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+    for (let d = 0; d < 45; d++) {
+      ctx.fillStyle = `rgba(68,8,10,${0.32 + rng() * 0.34})`;
+      ctx.beginPath();
+      ctx.arc(rng() * s, rng() * s, 0.8 + rng() * 2.1, 0, 6.29);
       ctx.fill();
     }
   }));
 }
 
-// Torn fabric: gritty woven threads, seam lines, grime gradient, and dried gore stains.
-export function clothTexture(hex) {
-  return cached(`cloth${hex}`, () => canvasTexture(128, (ctx, s) => {
-    const c = new THREE.Color(hex);
+function clothBumpTexture() {
+  return cached('cloth_bump_v3', () => canvasTexture(128, (ctx, s) => {
+    const rng = seededRng(808);
+    ctx.fillStyle = 'rgb(128,128,128)';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 2200; i++) {
+      const v = rng() > 0.5 ? 142 : 114;
+      ctx.fillStyle = `rgba(${v},${v},${v},0.45)`;
+      ctx.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+  }, { linear: true }));
+}
+
+function clothRoughnessTexture() {
+  return cached('cloth_rough_v3', () => canvasTexture(128, (ctx, s) => {
+    const rng = seededRng(505);
+    ctx.fillStyle = 'rgb(244,244,244)'; // firmly matte worn cloth ~0.96
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = 'rgba(155,155,155,0.45)'; // subtle damp blood only
+      ctx.beginPath();
+      ctx.ellipse(rng() * s, rng() * s, 6 + rng() * 12, 5 + rng() * 10, rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+  }, { linear: true }));
+}
+
+// Milky cataract corpse eyeball texture with burst blood capillaries.
+function cataractEyeTex(irisHex = 0xa89d76) {
+  return cached(`eye_cat_${irisHex}`, () => canvasTexture(128, (ctx, s) => {
+    const rng = seededRng(irisHex + 77);
+    ctx.fillStyle = '#c8bfb0'; // sickly yellowed sclera
+    ctx.fillRect(0, 0, s, s);
+    // Burst scleral red capillaries radiating outward
+    for (let i = 0; i < 26; i++) {
+      const a = rng() * Math.PI * 2;
+      ctx.strokeStyle = `rgba(128,16,20,${0.32 + rng() * 0.42})`;
+      ctx.lineWidth = 1 + rng() * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(s / 2 + Math.cos(a) * 18, s / 2 + Math.sin(a) * 18);
+      ctx.lineTo(s / 2 + Math.cos(a + (rng() - 0.5) * 0.35) * 60, s / 2 + Math.sin(a + (rng() - 0.5) * 0.35) * 60);
+      ctx.stroke();
+    }
+    const ic = new THREE.Color(irisHex);
+    ctx.fillStyle = `rgb(${(ic.r * 255) | 0},${(ic.g * 255) | 0},${(ic.b * 255) | 0})`;
+    ctx.beginPath(); ctx.arc(s / 2, s / 2, 24, 0, 6.29); ctx.fill();
+    // Cloudy milky cataract veil over iris
+    ctx.fillStyle = 'rgba(220,224,212,0.52)';
+    ctx.beginPath(); ctx.arc(s / 2, s / 2, 19, 0, 6.29); ctx.fill();
+    // Tiny dilated dead pupil
+    ctx.fillStyle = '#090909';
+    ctx.beginPath(); ctx.arc(s / 2, s / 2, 7.5, 0, 6.29); ctx.fill();
+  }));
+}
+
+// Wet striated torn gore stump texture for severed necks/shoulders/thighs.
+function goreStumpTex() {
+  return cached('gore_stump_v1', () => canvasTexture(128, (ctx, s) => {
+    const rng = seededRng(666);
+    ctx.fillStyle = '#4a090d';
+    ctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = rng() > 0.3 ? `rgba(110,14,18,${0.4 + rng() * 0.45})` : `rgba(182,160,142,${0.32 + rng() * 0.3})`;
+      ctx.beginPath();
+      ctx.ellipse(rng() * s, rng() * s, 3 + rng() * 12, 2 + rng() * 6, rng() * 3.14, 0, 6.29);
+      ctx.fill();
+    }
+  }));
+}
+
+function goreRoughnessTex() {
+  return cached('gore_rough_v1', () => canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = 'rgb(38,38,38)'; // wet glistening meat (~0.15)
+    ctx.fillRect(0, 0, s, s);
+  }, { linear: true }));
+}
+
+function corrodedMetalTex(baseHex = 0x3b4046) {
+  return cached(`cmetal_${baseHex}`, () => canvasTexture(128, (ctx, s) => {
+    const rng = seededRng(baseHex + 19);
+    const c = new THREE.Color(baseHex);
     ctx.fillStyle = `rgb(${(c.r * 255) | 0},${(c.g * 255) | 0},${(c.b * 255) | 0})`;
     ctx.fillRect(0, 0, s, s);
-    ctx.globalAlpha = 0.2;
-    for (let y = 0; y < s; y += 3) {
-      ctx.fillStyle = y % 6 === 0 ? '#000' : '#fff';
-      ctx.fillRect(0, y, s, 1);
-    }
-    for (let x = 0; x < s; x += 4) {
-      ctx.fillStyle = 'rgba(0,0,0,0.35)';
-      ctx.fillRect(x, 0, 1, s);
-    }
-    ctx.globalAlpha = 1;
-    // Lower edge grime & dried blood splatter
-    if (ctx.createLinearGradient) {
-      const grad = ctx.createLinearGradient(0, s * 0.5, 0, s);
-      if (grad && grad.addColorStop) {
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, 'rgba(26,10,8,0.48)');
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, s * 0.5, s, s * 0.5);
-      }
-    }
-    for (let i = 0; i < 22; i++) {
-      ctx.fillStyle = Math.random() > 0.35 ? `rgba(26,14,10,${0.25 + Math.random() * 0.32})` : `rgba(82,12,14,${0.32 + Math.random() * 0.3})`;
+    for (let i = 0; i < 65; i++) {
+      ctx.fillStyle = rng() > 0.4 ? `rgba(92,42,18,${0.25 + rng() * 0.35})` : `rgba(74,9,11,${0.28 + rng() * 0.3})`;
       ctx.beginPath();
-      ctx.ellipse(Math.random() * s, Math.random() * s, 3 + Math.random() * 11, 2 + Math.random() * 8, Math.random() * 3, 0, 6.3);
+      ctx.ellipse(rng() * s, rng() * s, 3 + rng() * 12, 2 + rng() * 7, rng() * 3.14, 0, 6.29);
       ctx.fill();
+    }
+    for (let k = 0; k < 32; k++) {
+      ctx.strokeStyle = 'rgba(220,228,236,0.24)';
+      ctx.lineWidth = 0.8;
+      const x = rng() * s; const y = rng() * s;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rng() - 0.5) * 28, y + (rng() - 0.5) * 8); ctx.stroke();
     }
   }));
 }
@@ -209,13 +436,30 @@ export function lightCone(color = 0xffb066, radius = 3.2, height = 6.4, intensit
 
 const bodyCache = new Map();
 
-function jitterHem(geometry, amount) {
+function jitterHem(geometry, amount, seed = 41) {
+  const rng = seededRng(seed);
   const pos = geometry.attributes.position;
   let minY = Infinity;
-  for (let i = 0; i < pos.count; i++) minY = Math.min(minY, pos.getY(i));
+  let maxY = -Infinity;
   for (let i = 0; i < pos.count; i++) {
-    if (pos.getY(i) <= minY + 0.02) {
-      pos.setY(i, minY + (Math.random() - 0.35) * amount);
+    const y = pos.getY(i);
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    if (y <= minY + 0.04) {
+      const tear = (rng() - 0.35) * amount;
+      pos.setY(i, y + tear);
+      pos.setX(i, x * (1.0 + (rng() - 0.45) * 0.14));
+      pos.setZ(i, z * (1.0 + (rng() - 0.45) * 0.14));
+    } else if (y < maxY - 0.05) {
+      // Subtle cloth folds/wrinkles so shirts never look like stiff tubes
+      const fold = Math.sin(Math.atan2(z, x) * 6 + y * 9) * 0.009;
+      pos.setX(i, x + (x === 0 ? 0 : Math.sign(x) * fold * 0.4));
+      pos.setZ(i, z + (z === 0 ? 0 : Math.sign(z) * fold * 0.4));
     }
   }
   pos.needsUpdate = true;
@@ -223,48 +467,209 @@ function jitterHem(geometry, amount) {
   return geometry;
 }
 
+// Sculpted gaunt skull-like corpse head: sunken orbital sockets, sharp brow ridge,
+// flared zygomatic cheekbones, hollowed cheeks, pinched nasal bridge (zero cone/sphere toy look).
+function sculptSkullHead(scaleX = 1, scaleY = 1.15, scaleZ = 1.03, seed = 101) {
+  const geo = new THREE.SphereGeometry(0.146, 18, 14);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i) * scaleX;
+    let y = pos.getY(i) * scaleY;
+    let z = pos.getZ(i) * scaleZ;
+    const ax = Math.abs(x);
+
+    // Smooth rounded cranium proportions with gaunt human corpse contours (avoid snout look)
+    if (z < -0.02 && y > -0.02) z -= 0.016;
+    if (y > 0.09) {
+      x *= 0.96;
+      z *= 0.96;
+    }
+    if (ax > 0.095 && y > 0.01 && y < 0.085) x *= 0.91;
+
+    if (z > 0.03) {
+      // Subtle supraorbital brow shelf
+      if (y > 0.04 && y < 0.086 && ax < 0.105) {
+        const browT = 1 - Math.abs(y - 0.062) / 0.024;
+        z += 0.014 * Math.max(0, browT);
+      }
+      // Deep sunken orbital sockets
+      const eyeDist = Math.hypot((ax - 0.054) / 0.036, (y - 0.022) / 0.03);
+      if (eyeDist < 1.0 && z > 0.055) {
+        z -= 0.036 * (1 - eyeDist * eyeDist);
+      }
+      // Cheekbone ridges
+      const cheekBone = Math.hypot((ax - 0.08) / 0.04, (y + 0.012) / 0.026);
+      if (cheekBone < 1.0) {
+        z += 0.016 * (1 - cheekBone * cheekBone);
+        x += Math.sign(x) * 0.01 * (1 - cheekBone * cheekBone);
+      }
+      // Sunken hollow cheeks
+      const hollow = Math.hypot((ax - 0.068) / 0.042, (y + 0.058) / 0.038);
+      if (hollow < 1.0) {
+        x -= Math.sign(x) * 0.016 * (1 - hollow * hollow);
+        z -= 0.014 * (1 - hollow * hollow);
+      }
+      // Realistic narrow nasal bridge (no bear snout protrusion)
+      if (ax < 0.022 && y > -0.032 && y < 0.04 && z > 0.078) {
+        const bridge = 1 - ax / 0.022;
+        const slope = y > -0.01 ? 1 - Math.abs(y - 0.012) / 0.03 : 0;
+        z += 0.018 * bridge * Math.max(0, slope);
+        if (y <= -0.008 && y > -0.032 && ax < 0.015) z -= 0.014 * bridge;
+      }
+    }
+    if (y < -0.05) {
+      x *= 0.8 + 0.14 * Math.max(0, (y + 0.15) / 0.1);
+    }
+    // Subtle asymmetric cadaver irregularity
+    const n = (hash3(i, seed, 7, seed) - 0.5) * 0.008;
+    pos.setXYZ(i, x + n, y + n * 0.6, z + n);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Sculpted angular U-shaped mandible hanging slack from jaw joint.
+function sculptJaw(width = 1.0, seed = 202) {
+  const geo = new THREE.CapsuleGeometry(0.058, 0.072, 4, 10);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i) * 1.18 * width;
+    let y = pos.getY(i) * 0.85;
+    let z = pos.getZ(i) * 1.24;
+    // Curve into angular chin at front (+Z) and flatten top mouth opening
+    if (z > 0.015) x *= 0.78;
+    if (y > 0.025) { y *= 0.55; if (z > 0.01) z *= 0.9; }
+    if (y < -0.04 && z > 0.03) { z += 0.018; y -= 0.008; } // bony protruding chin
+    const asym = (hash3(i, seed, 3, seed) - 0.5) * 0.006;
+    pos.setXYZ(i, x + asym, y, z + asym);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Organic torso shell: broad hunched shoulders, tapered ribcage or saggy bloated gut.
+function sculptTorso(radius, len, opts = {}) {
+  const geo = new THREE.CapsuleGeometry(radius, len, 6, 14);
+  const pos = geo.attributes.position;
+  const bloated = !!opts.bloated;
+  const gaunt = !!opts.gaunt;
+  const seed = opts.seed || 303;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const yn = y / Math.max(0.1, len * 0.5 + radius); // -1..+1
+    if (bloated) {
+      // Grotesque asymmetric distended gas belly hanging forward & left
+      const belly = Math.exp(-Math.pow((yn + 0.18) / 0.55, 2));
+      if (z > -0.04) z += belly * 0.115 * (1 + (x > 0 ? 0.15 : 0));
+      x *= 1 + belly * 0.24;
+      if (y > 0.05) z -= 0.02;
+    } else if (gaunt) {
+      // Starved concave waist, flaring bony ribs & protruding kyphotic upper back
+      const rib = Math.sin(yn * 18) * 0.008;
+      x *= yn > 0.1 ? 1.08 : 0.84;
+      z *= yn > 0.1 ? 0.94 + rib : 0.82;
+      if (z < -0.03 && yn > 0.12) z -= 0.038 * yn; // hunched spine ridge
+    } else {
+      // Natural anatomical taper: wider upper shoulders/pectorals, narrower waist
+      x *= 0.88 + 0.22 * Math.max(0, yn);
+      z *= 0.84 + 0.12 * Math.max(0, yn);
+      if (z < -0.04 && yn > 0.15) z -= 0.024 * yn;
+    }
+    const n = (hash3(i, seed, 11, seed) - 0.5) * 0.007;
+    pos.setXYZ(i, x + n, y, z + n);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Organic tapered limb: swollen/muscular upper tapering to bony joint, never a straight tube.
+function sculptLimb(rBase, len, seed = 404, taper = 0.72) {
+  const geo = new THREE.CapsuleGeometry(rBase, len, 4, 10);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    const t = Math.max(0, Math.min(1, (len * 0.5 - y) / Math.max(0.05, len))); // 0 top .. 1 bottom
+    const scale = 1.08 * (1 - t) + taper * t;
+    x *= scale;
+    z *= scale * (1 + Math.sin(t * Math.PI) * 0.12);
+    const bump = (hash3(i, seed, 5, seed) - 0.5) * rBase * 0.14;
+    pos.setXYZ(i, x + bump, y, z + bump);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Jagged curved bone shard / rib geometry
+function sculptClawFinger(r = 0.007, len = 0.036) {
+  const geo = new THREE.CapsuleGeometry(r, len, 3, 6);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    let z = pos.getZ(i);
+    if (y < 0) {
+      const curl = -y / (len * 0.8);
+      x *= Math.max(0.32, 1 - curl * 0.55);
+      z += curl * 0.016;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function sharedBody(typeKey, def) {
   if (bodyCache.has(typeKey)) return bodyCache.get(typeKey);
-  const thin = typeKey === 'runner';
-  const heavy = typeKey === 'brute' || typeKey === 'bloater';
+  const thin = typeKey === 'runner' || typeKey === 'stalker' || typeKey === 'screamer';
+  const heavy = typeKey === 'brute' || typeKey === 'bloater' || typeKey === 'juggernaut';
+  const bloater = typeKey === 'bloater';
+  const seedBase = typeKey.split('').reduce((s, c) => s + c.charCodeAt(0), 17);
 
   const geo = {
-    head: new THREE.SphereGeometry(0.145, 14, 12).scale(1, 1.16, 1.02),
-    skull: new THREE.SphereGeometry(0.145, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
-    brow: new THREE.BoxGeometry(0.24, 0.045, 0.1),
-    nose: new THREE.ConeGeometry(0.035, 0.09, 6).rotateX(Math.PI / 2),
-    jaw: new THREE.CapsuleGeometry(0.075, 0.07, 3, 8).scale(1.25, 1, 1),
-    socket: new THREE.SphereGeometry(0.045, 8, 6),
-    eye: new THREE.SphereGeometry(0.022, 8, 6),
-    neck: new THREE.CapsuleGeometry(0.055, 0.06, 3, 8),
-    chest: new THREE.CapsuleGeometry(thin ? 0.145 : heavy ? 0.235 : 0.175, 0.18, 5, 12),
-    belly: new THREE.CapsuleGeometry(thin ? 0.125 : heavy ? 0.22 : 0.155, 0.16, 4, 12),
-    shoulder: new THREE.SphereGeometry(thin ? 0.072 : heavy ? 0.118 : 0.088, 10, 8),
-    joint: new THREE.SphereGeometry(thin ? 0.048 : heavy ? 0.078 : 0.058, 8, 6),
-    kneeJoint: new THREE.SphereGeometry(thin ? 0.056 : heavy ? 0.095 : 0.068, 8, 6),
-    upperArm: new THREE.CapsuleGeometry(thin ? 0.05 : heavy ? 0.084 : 0.062, thin ? 0.29 : 0.27, 3, 8),
-    foreArm: new THREE.CapsuleGeometry(thin ? 0.042 : heavy ? 0.072 : 0.052, thin ? 0.28 : 0.26, 3, 8),
-    hand: new THREE.CapsuleGeometry(0.046, 0.065, 3, 7),
-    thigh: new THREE.CapsuleGeometry(thin ? 0.064 : heavy ? 0.106 : 0.078, thin ? 0.32 : 0.30, 3, 8),
-    shin: new THREE.CapsuleGeometry(thin ? 0.052 : heavy ? 0.09 : 0.064, thin ? 0.31 : 0.30, 3, 8),
-    foot: new THREE.BoxGeometry(0.125, 0.08, 0.27).translate(0, 0, 0.06),
-    // Ragged shirt shell: open-ended so the tear reads at the hem.
+    head: sculptSkullHead(heavy ? 1.08 : thin ? 0.94 : 1.0, thin ? 1.2 : 1.15, heavy ? 1.06 : 1.02, seedBase),
+    jaw: sculptJaw(heavy ? 1.18 : typeKey === 'screamer' ? 0.94 : 0.98, seedBase + 13),
+    mouthCavity: new THREE.SphereGeometry(0.056, 8, 6).scale(1.15, 0.85, 0.72),
+    socket: new THREE.SphereGeometry(0.044, 8, 6).scale(1.06, 0.84, 0.75),
+    eye: new THREE.SphereGeometry(0.022, 10, 8),
+    neck: sculptLimb(thin ? 0.046 : heavy ? 0.068 : 0.054, thin ? 0.11 : 0.075, seedBase + 29, 1.12),
+    tendon: new THREE.CapsuleGeometry(0.0085, 0.12, 3, 5),
+    chest: sculptTorso(thin ? 0.148 : heavy ? 0.24 : 0.18, 0.2, { gaunt: thin, bloated: bloater, seed: seedBase + 41 }),
+    belly: sculptTorso(thin ? 0.12 : heavy ? 0.225 : 0.152, 0.17, { gaunt: thin, bloated: bloater, seed: seedBase + 53 }),
+    shoulder: sculptLimb(thin ? 0.072 : heavy ? 0.122 : 0.088, 0.04, seedBase + 61, 0.92),
+    joint: new THREE.SphereGeometry(thin ? 0.044 : heavy ? 0.076 : 0.055, 8, 6),
+    kneeJoint: new THREE.SphereGeometry(thin ? 0.052 : heavy ? 0.094 : 0.066, 8, 6),
+    upperArm: sculptLimb(thin ? 0.046 : heavy ? 0.082 : 0.059, thin ? 0.30 : 0.27, seedBase + 71, 0.76),
+    foreArm: sculptLimb(thin ? 0.039 : heavy ? 0.07 : 0.05, thin ? 0.30 : 0.27, seedBase + 83, 0.66),
+    hand: new THREE.CapsuleGeometry(thin ? 0.038 : 0.044, 0.062, 3, 7).scale(1.18, 1, 0.74),
+    thigh: sculptLimb(thin ? 0.062 : heavy ? 0.106 : 0.078, thin ? 0.32 : 0.30, seedBase + 97, 0.78),
+    shin: sculptLimb(thin ? 0.049 : heavy ? 0.088 : 0.062, thin ? 0.31 : 0.30, seedBase + 109, 0.72),
+    foot: new THREE.BoxGeometry(0.115, 0.078, 0.255).translate(0, 0, 0.055),
     shirt: jitterHem(new THREE.CylinderGeometry(
-      thin ? 0.16 : heavy ? 0.26 : 0.195,
-      thin ? 0.19 : heavy ? 0.3 : 0.225,
-      heavy ? 0.52 : 0.46, 14, 3, true), heavy ? 0.16 : 0.11),
-    hip: new THREE.CapsuleGeometry(thin ? 0.12 : heavy ? 0.2 : 0.15, 0.08, 3, 10),
+      thin ? 0.165 : heavy ? 0.268 : 0.198,
+      thin ? 0.195 : heavy ? 0.31 : 0.228,
+      heavy ? 0.52 : 0.46, 14, 4, true), heavy ? 0.17 : 0.13, seedBase + 127),
+    hip: sculptTorso(thin ? 0.118 : heavy ? 0.2 : 0.148, 0.09, { seed: seedBase + 131 }),
     plate: new THREE.BoxGeometry(0.46, 0.34, 0.1),
-    // Close-up detail (registered in `detail`, dropped past 40 m).
-    rib: new THREE.CapsuleGeometry(0.011, 0.115, 3, 6),
-    finger: new THREE.CapsuleGeometry(0.0075, 0.028, 3, 6),
-    hair: new THREE.SphereGeometry(0.032, 6, 5),
-    tongue: new THREE.CapsuleGeometry(0.017, 0.045, 3, 6),
-    strip: new THREE.BoxGeometry(0.04, 0.11, 0.012),
-    bandage: new THREE.BoxGeometry(0.2, 0.05, 0.024),
-    stain: new THREE.SphereGeometry(0.07, 8, 6),
-    tooth: new THREE.BoxGeometry(0.026, 0.038, 0.02),
-    sac: new THREE.SphereGeometry(0.145, 14, 10),
+    rib: new THREE.TorusGeometry(0.082, 0.011, 5, 10, Math.PI * 0.92),
+    finger: sculptClawFinger(0.0072, thin ? 0.042 : 0.03),
+    hair: jitterHem(new THREE.SphereGeometry(0.151, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52), 0.035, seedBase + 157),
+    tongue: new THREE.CapsuleGeometry(0.014, 0.044, 3, 6),
+    strip: new THREE.BoxGeometry(0.044, 0.125, 0.01),
+    bandage: new THREE.BoxGeometry(0.21, 0.052, 0.022),
+    stain: new THREE.SphereGeometry(0.072, 8, 6),
+    tooth: new THREE.ConeGeometry(0.009, 0.022, 4),
+    sac: new THREE.SphereGeometry(0.145, 14, 12),
+    stumpCap: new THREE.SphereGeometry(0.065, 8, 6).scale(1, 0.45, 1),
+    boneShard: new THREE.ConeGeometry(0.016, 0.11, 5),
   };
   bodyCache.set(typeKey, geo);
   return geo;
@@ -278,59 +683,113 @@ function part(geo, material, x, y, z, opts = {}) {
   return mesh;
 }
 
-/**
- * Builds a zombie. The skeleton joint layout is fixed (hips / neck / shoulders /
- * elbows / hips / knees at the same offsets as the original rig) so the
- * animation and hit-detection code keeps working unchanged.
- */
-const plateMat = new THREE.MeshStandardMaterial({ color: 0x3a3d38, roughness: 0.7, metalness: 0.35 });
+// Civilian outfit & cadaveric skin variants (shared cached materials -> zero draw-call explosion!).
+const WALKER_OUTFITS = [
+  { skin: 0x8ea08c, shirt: 0x454d58, pants: 0x2c3238, tie: 0x6b181d }, // torn charcoal suit & bloodied tie
+  { skin: 0x9c9a82, shirt: 0x668d8c, pants: 0x476466, tie: null },     // soaked hospital scrubs
+  { skin: 0x869888, shirt: 0x6c383d, pants: 0x393d42, tie: null },     // grime-soaked burgundy hoodie
+  { skin: 0x9aa080, shirt: 0x9e8c3c, pants: 0x383d44, tie: null },     // filthy hi-vis worker vest
+];
+const RUNNER_OUTFITS = [
+  { skin: 0xaa9684, shirt: 0x693438, pants: 0x363030 },
+  { skin: 0x9a9088, shirt: 0x52575e, pants: 0x2c3035 },
+];
+
+const plateMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff, map: corrodedMetalTex(0x4a5054), roughness: 0.72, metalness: 0.42,
+});
+
+function buildWoundStump(g, boneMat, goreMat, radiusScale = 1, rotX = 0, rotZ = 0) {
+  const stump = new THREE.Group();
+  stump.visible = false;
+  const cap = new THREE.Mesh(g.stumpCap, goreMat);
+  cap.scale.setScalar(radiusScale);
+  stump.add(cap);
+  const shardA = new THREE.Mesh(g.boneShard, boneMat);
+  shardA.position.set(0.014 * radiusScale, 0.045 * radiusScale, 0.008 * radiusScale);
+  shardA.rotation.set(0.18, 0.4, -0.22);
+  shardA.scale.setScalar(radiusScale);
+  const shardB = new THREE.Mesh(g.boneShard, boneMat);
+  shardB.position.set(-0.016 * radiusScale, 0.032 * radiusScale, -0.01 * radiusScale);
+  shardB.rotation.set(-0.22, -0.3, 0.28);
+  shardB.scale.setScalar(radiusScale * 0.72);
+  stump.add(shardA, shardB);
+  stump.rotation.set(rotX, 0, rotZ);
+  return stump;
+}
 
 const matCache = new Map();
-function matsFor(typeKey, def) {
-  if (matCache.has(typeKey)) return matCache.get(typeKey);
+function matsFor(typeKey, def, variantIdx = 0) {
+  const cacheKey = `${typeKey}_v${variantIdx}`;
+  if (matCache.has(cacheKey)) return matCache.get(cacheKey);
+  const wVar = typeKey === 'walker' ? WALKER_OUTFITS[variantIdx % WALKER_OUTFITS.length] : null;
+  const rVar = typeKey === 'runner' ? RUNNER_OUTFITS[variantIdx % RUNNER_OUTFITS.length] : null;
+  const skinHex = wVar ? wVar.skin : rVar ? rVar.skin : def.skin;
+  const shirtHex = wVar ? wVar.shirt : rVar ? rVar.shirt : def.shirt;
+  const pantsHex = wVar ? wVar.pants : rVar ? rVar.pants : def.pants;
+  const mutantGlow = typeKey === 'screamer' || typeKey === 'spitter' || typeKey === 'bloater';
+  const irisHex = typeKey === 'stalker' ? 0x52dce6 : typeKey === 'screamer' ? 0xd94c9a : typeKey === 'spitter' || typeKey === 'bloater' ? 0x9bd644 : typeKey === 'brute' ? 0xc2483b : 0xb5aa82;
+
   const set = {
     skin: new THREE.MeshStandardMaterial({
-      color: def.skin,
-      map: skinTexture(def.skin),
-      roughness: 0.86,
+      color: 0xffffff,
+      map: skinTexture(skinHex),
+      roughnessMap: skinRoughnessTexture(skinHex),
+      bumpMap: skinBumpTexture(skinHex),
+      bumpScale: 0.011,
+      roughness: 1.0,
       metalness: 0.02,
     }),
     cloth: new THREE.MeshStandardMaterial({
-      color: def.shirt,
-      map: clothTexture(def.shirt),
-      roughness: 0.95,
+      color: 0xffffff,
+      map: clothTexture(shirtHex),
+      bumpMap: clothBumpTexture(),
+      bumpScale: 0.004,
+      roughnessMap: clothRoughnessTexture(),
+      roughness: 1.0,
       side: THREE.DoubleSide,
     }),
     pants: new THREE.MeshStandardMaterial({
-      color: def.pants,
-      map: clothTexture(def.pants),
-      roughness: 0.97,
+      color: 0xffffff,
+      map: clothTexture(pantsHex),
+      bumpMap: clothBumpTexture(),
+      bumpScale: 0.004,
+      roughnessMap: clothRoughnessTexture(),
+      roughness: 1.0,
     }),
+    boot: new THREE.MeshStandardMaterial({ color: 0x201d1c, roughness: 0.86, metalness: 0.08 }),
+    // Realistic milky cataract dead eyes (subtle ambient glint only — NO cartoon neon 4.2 bulbs!)
     eye: new THREE.MeshStandardMaterial({
-      color: def.eye,
+      color: 0xffffff,
+      map: cataractEyeTex(irisHex),
       emissive: def.eye,
-      emissiveIntensity: 4.2,
-      roughness: 0.3,
-      toneMapped: false,
+      emissiveIntensity: mutantGlow ? 0.55 : 0.16,
+      roughness: 0.08,
+      metalness: 0.1,
     }),
-    bone: new THREE.MeshStandardMaterial({ color: 0xd8d2b4, roughness: 0.75 }),
-    socket: new THREE.MeshStandardMaterial({ color: 0x140c0a, roughness: 1 }),
-    hair: new THREE.MeshStandardMaterial({ color: 0x16120f, roughness: 1 }),
+    bone: new THREE.MeshStandardMaterial({ color: 0xcfc7a6, roughness: 0.62 }),
+    gore: new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: goreStumpTex(), roughnessMap: goreRoughnessTex(), roughness: 1.0, metalness: 0.08,
+    }),
+    cavity: new THREE.MeshStandardMaterial({ color: 0x0b0304, roughness: 0.92 }),
+    socket: new THREE.MeshStandardMaterial({ color: 0x0e0708, roughness: 0.95 }),
+    hair: new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 0.98, side: THREE.DoubleSide }),
     bandage: new THREE.MeshStandardMaterial({
-      color: 0xa8a08a, map: clothTexture(0xa8a08a), roughness: 1, side: THREE.DoubleSide,
+      color: 0xffffff, map: clothTexture(0x8e836f), roughnessMap: clothRoughnessTexture(), roughness: 1.0, side: THREE.DoubleSide,
     }),
-    blood: new THREE.MeshStandardMaterial({ color: 0x3f090b, roughness: 0.55 }),
-    tongue: new THREE.MeshStandardMaterial({ color: 0x6b2b30, roughness: 0.45 }),
+    blood: new THREE.MeshStandardMaterial({ color: 0x450508, roughness: 0.18, metalness: 0.06 }),
+    tongue: new THREE.MeshStandardMaterial({ color: 0x621c22, roughness: 0.22 }),
     acid: new THREE.MeshStandardMaterial({
-      color: 0x9dff3d, emissive: 0x63ff14, emissiveIntensity: 2.4,
-      roughness: 0.35, transparent: true, opacity: 0.92, toneMapped: false,
+      color: 0x7b9e32, emissive: 0x4e7a14, emissiveIntensity: 0.65,
+      roughness: 0.22, transparent: true, opacity: 0.9,
     }),
+    tieColor: wVar ? wVar.tie : null,
   };
-  matCache.set(typeKey, set);
+  matCache.set(cacheKey, set);
   return set;
 }
 
-export function buildZombieModel(typeKey, def) {
+export function buildZombieModel(typeKey, def, variantIdx = 0) {
   if (typeKey === 'lurker') return buildLurkerModel(def);
   const g = sharedBody(typeKey, def);
   const heavy = typeKey === 'brute';
@@ -338,7 +797,7 @@ export function buildZombieModel(typeKey, def) {
   const spitter = typeKey === 'spitter';
   const bloater = typeKey === 'bloater';
   const bulky = heavy || bloater;
-  const M = matsFor(typeKey, def);
+  const M = matsFor(typeKey, def, variantIdx);
   const skinMat = M.skin;
   const clothMat = M.cloth;
   const pantsMat = M.pants;
@@ -346,7 +805,9 @@ export function buildZombieModel(typeKey, def) {
   const boneMat = M.bone;
 
   const group = new THREE.Group();
-  group.scale.setScalar(def.scale);
+  // Subtle non-uniform human-corpse variety while preserving hit-zone alignment
+  const hJitter = 1 + ((variantIdx % 3) - 1) * (typeKey === 'walker' ? 0.035 : 0.015);
+  group.scale.set(def.scale, def.scale * hJitter, def.scale);
 
   const hips = new THREE.Group();
   hips.position.y = 0.9;
@@ -355,225 +816,268 @@ export function buildZombieModel(typeKey, def) {
   const pelvis = part(g.hip, pantsMat, 0, 0.02, 0);
   hips.add(pelvis);
 
-  // Belly + chest: two overlapping shells give the torso a ribcage taper.
   const belly = part(g.belly, clothMat, 0, 0.24, 0.005, { castShadow: true });
   hips.add(belly);
   const chest = part(g.chest, clothMat, 0, 0.47, 0.01, { castShadow: true });
-  chest.rotation.x = 0.08;
+  chest.rotation.x = 0.12;
   hips.add(chest);
 
   const shirt = part(g.shirt, clothMat, 0, 0.34, 0);
   hips.add(shirt);
 
   if (heavy) {
-    // Heavy cracked riot armor pauldrons, armored chest rig, warning stripe & steel bracers.
-    const plate = part(g.plate, plateMat, 0, 0.50, 0.145);
-    plate.rotation.x = 0.08;
+    // Cracked layered riot armor rig + corroded steel pauldrons + warning stripe.
+    const plate = part(g.plate, plateMat, 0, 0.50, 0.15);
+    plate.rotation.x = 0.1;
     hips.add(plate);
-    const hazardBar = part(propGeo('bruteHazard', () => new THREE.BoxGeometry(0.38, 0.055, 0.025)),
-      propMat('hazardYellow', () => new THREE.MeshStandardMaterial({ color: 0xffc233, emissive: 0x9a6400, emissiveIntensity: 0.45, roughness: 0.45 })),
-      0, 0.38, 0.205);
+    const gorget = part(propGeo('bruteGorget', () => new THREE.BoxGeometry(0.36, 0.08, 0.18)), plateMat, 0, 0.65, 0.05);
+    hips.add(gorget);
+    const hazardBar = part(propGeo('bruteHazard', () => new THREE.BoxGeometry(0.38, 0.05, 0.025)),
+      propMat('hazardYellow', () => new THREE.MeshStandardMaterial({ color: 0xe6a825, emissive: 0x5c3600, emissiveIntensity: 0.25, roughness: 0.52 })),
+      0, 0.38, 0.21);
     hips.add(hazardBar);
-    const strap = part(g.bandage, M.bandage, 0, 0.51, 0.21);
+    const strap = part(g.bandage, M.bandage, 0, 0.51, 0.215);
     strap.rotation.z = 0.48;
     hips.add(strap);
-    const pauldronG = propGeo('brutePauldron', () => new THREE.BoxGeometry(0.16, 0.13, 0.22));
+    const pauldronG = propGeo('brutePauldron', () => new THREE.SphereGeometry(0.145, 9, 7, 0, Math.PI * 2, 0, Math.PI * 0.58));
     for (const sx of [-1, 1]) {
-      const pdr = part(pauldronG, plateMat, sx * 0.275, 0.56, 0);
-      pdr.rotation.z = sx * -0.42;
+      const pdr = part(pauldronG, plateMat, sx * 0.295, 0.58, 0);
+      pdr.rotation.z = sx * -0.58;
+      pdr.scale.set(1, 0.9, 1.3);
       hips.add(pdr);
     }
   } else if (typeKey === 'juggernaut') {
-    // Full ballistic riot vest, shoulder armor plates & steel collar guard.
-    const riotMat = propMat('juggArmor', () => new THREE.MeshStandardMaterial({ color: 0x2c343e, roughness: 0.48, metalness: 0.72 }));
-    const vest = part(propGeo('juggVest', () => new THREE.BoxGeometry(0.46, 0.42, 0.32)), riotMat, 0, 0.44, 0.04);
+    const riotMat = propMat('juggArmor', () => new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: corrodedMetalTex(0x283038), roughness: 0.42, metalness: 0.78,
+    }));
+    const vest = part(propGeo('juggVest', () => new THREE.BoxGeometry(0.47, 0.42, 0.32)), riotMat, 0, 0.44, 0.04);
     hips.add(vest);
-    const collarGuard = part(propGeo('juggCollar', () => new THREE.BoxGeometry(0.34, 0.11, 0.24)), riotMat, 0, 0.65, -0.02);
+    const chestSlab = part(propGeo('juggSlab', () => new THREE.BoxGeometry(0.38, 0.26, 0.06)), riotMat, 0, 0.48, 0.21);
+    chestSlab.rotation.x = 0.08;
+    hips.add(chestSlab);
+    const collarGuard = part(propGeo('juggCollar', () => new THREE.CylinderGeometry(0.18, 0.23, 0.12, 10, 1, true)), riotMat, 0, 0.65, -0.01);
     hips.add(collarGuard);
-    const pauldronG = propGeo('juggPauldron', () => new THREE.BoxGeometry(0.18, 0.16, 0.24));
+    const pauldronG = propGeo('juggPauldron', () => new THREE.SphereGeometry(0.16, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62));
     for (const sx of [-1, 1]) {
-      const pdr = part(pauldronG, riotMat, sx * 0.29, 0.56, 0);
-      pdr.rotation.z = sx * -0.38;
+      const pdr = part(pauldronG, riotMat, sx * 0.31, 0.58, 0);
+      pdr.rotation.z = sx * -0.55;
+      pdr.scale.set(1, 0.85, 1.3);
       hips.add(pdr);
     }
+    // Protruding bent riot rebar stuck across back shoulder
+    const rebar = part(propGeo('juggRebar', () => new THREE.CylinderGeometry(0.016, 0.018, 0.56, 6)), plateMat, 0.16, 0.68, -0.14, { rotate: [0.3, 0.15, -0.42] });
+    hips.add(rebar);
   } else if (typeKey === 'walker') {
-    // Torn commuter jacket lapels & hanging dark necktie silhouette.
-    const tieMat = propMat('walkerTie', () => new THREE.MeshStandardMaterial({ color: 0x4b1d20, roughness: 0.9 }));
-    const collar = part(propGeo('walkerCollar', () => new THREE.CylinderGeometry(0.12, 0.17, 0.08, 10)), clothMat, 0, 0.62, 0.01);
+    const collar = part(propGeo('walkerCollar', () => new THREE.CylinderGeometry(0.11, 0.165, 0.085, 10)), clothMat, 0, 0.62, 0.01);
     hips.add(collar);
-    const tie = part(propGeo('walkerTieG', () => new THREE.BoxGeometry(0.055, 0.28, 0.022)), tieMat, 0, 0.42, 0.185);
-    tie.rotation.x = 0.06;
-    hips.add(tie);
+    if (M.tieColor) {
+      const tieMat = propMat(`walkerTie_${M.tieColor}`, () => new THREE.MeshStandardMaterial({ color: M.tieColor, roughness: 0.78 }));
+      const tie = part(propGeo('walkerTieG', () => new THREE.BoxGeometry(0.052, 0.29, 0.02)), tieMat, 0, 0.42, 0.185);
+      tie.rotation.x = 0.08;
+      tie.rotation.z = 0.06;
+      hips.add(tie);
+    } else if (variantIdx % 4 === 3) {
+      // Reflective soiled safety stripes on construction worker vest
+      const stripeMat = propMat('vestStripe', () => new THREE.MeshStandardMaterial({ color: 0xadb8a4, roughness: 0.42, metalness: 0.35 }));
+      hips.add(part(propGeo('vestBand', () => new THREE.BoxGeometry(0.36, 0.032, 0.29)), stripeMat, 0, 0.34, 0.01));
+    }
   } else if (typeKey === 'runner') {
-    // Gaunt exposed dorsal spine ridge studs along hunched back.
-    const spineG = propGeo('runnerSpine', () => new THREE.BoxGeometry(0.045, 0.06, 0.07));
-    for (let i = 0; i < 4; i++) {
-      const stud = part(spineG, boneMat, 0, 0.24 + i * 0.1, -0.155);
-      stud.rotation.x = -0.35;
+    // Jagged protruding dorsal vertebrae spikes along starved hunched spine
+    const spineG = propGeo('runnerSpine', () => new THREE.ConeGeometry(0.024, 0.095, 5));
+    for (let i = 0; i < 5; i++) {
+      const stud = part(spineG, boneMat, 0, 0.22 + i * 0.085, -0.148);
+      stud.rotation.x = -0.95;
       hips.add(stud);
     }
   } else if (typeKey === 'screamer') {
-    // Torn clinical gown collar + pulsing magenta vocal throat resonance sac.
-    const gownCollar = part(propGeo('scrCollar', () => new THREE.CylinderGeometry(0.11, 0.18, 0.09, 10)), clothMat, 0, 0.62, 0.01);
+    const gownCollar = part(propGeo('scrCollar', () => new THREE.CylinderGeometry(0.105, 0.18, 0.09, 10)), clothMat, 0, 0.62, 0.01);
     hips.add(gownCollar);
-    const throatSac = part(propGeo('scrSac', () => new THREE.SphereGeometry(0.095, 10, 8)),
-      propMat('scrGlow', () => new THREE.MeshStandardMaterial({ color: 0xff44bb, emissive: 0xd81b8e, emissiveIntensity: 2.2, roughness: 0.35, toneMapped: false })),
-      0, 0.60, 0.125);
-    throatSac.scale.set(1.25, 0.9, 0.85);
+    // Recessed bruised crimson-plum vocal resonance sac (no bubblegum pink clown ball!)
+    const throatSac = part(propGeo('scrSac', () => new THREE.SphereGeometry(0.082, 12, 10)),
+      propMat('scrGlow', () => new THREE.MeshStandardMaterial({ color: 0x68142e, emissive: 0x590d28, emissiveIntensity: 0.52, roughness: 0.22 })),
+      0, 0.59, 0.085);
+    throatSac.scale.set(1.12, 0.86, 0.68);
     hips.add(throatSac);
   } else if (typeKey === 'stalker') {
-    // Raised dark tactical cowl framing silhouette.
-    const cowlMat = propMat('stalkerCowl', () => new THREE.MeshStandardMaterial({ color: 0x1e2636, roughness: 0.92, side: THREE.DoubleSide }));
-    const cowl = part(propGeo('stalkerCowlG', () => new THREE.CylinderGeometry(0.16, 0.22, 0.24, 10, 1, true)), cowlMat, 0, 0.64, -0.02);
-    cowl.rotation.x = 0.22;
+    const cowlMat = propMat('stalkerCowl', () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: clothTexture(0x1b222e), roughness: 0.94, side: THREE.DoubleSide }));
+    const cowl = part(propGeo('stalkerCowlG', () => new THREE.CylinderGeometry(0.16, 0.23, 0.25, 10, 1, true)), cowlMat, 0, 0.64, -0.02);
+    cowl.rotation.x = 0.24;
     hips.add(cowl);
   }
 
-  // ---- close-up detail ------------------------------------------------
-  // Everything built below is registered in `detail`, so it is dropped past
-  // 40 m and a forty-body wave stays cheap to draw.
+  // ---- close-up detail (registered in `detail[]` for LOD culling) ----
   const detail = [];
   const extraHits = [];
 
-  // Torn hem: a ring of loose cloth strips. They catch the light as a body
-  // turns, which is most of what sells a ripped shirt at a glance.
-  const hemR = bulky ? 0.29 : thin ? 0.19 : 0.22;
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + 0.2;
-    const len = 0.6 + ((i * 37) % 11) / 18;
+  // Ripped multi-layer cloth strips around hem
+  const hemR = bulky ? 0.295 : thin ? 0.195 : 0.225;
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + 0.15;
+    const len = 0.65 + ((i * 37) % 11) / 14;
     const strip = part(g.strip, clothMat, Math.cos(a) * hemR, 0.12 - len * 0.055, Math.sin(a) * hemR);
-    strip.rotation.set(Math.sin(a) * 0.32, a, Math.cos(a) * 0.34);
+    strip.rotation.set(Math.sin(a) * 0.34, a, Math.cos(a) * 0.36);
     strip.scale.y = len;
     hips.add(strip);
     detail.push(strip);
   }
 
-  // Ribs showing through the tear on one flank.
+  // Curved exposed ivory ribcage arcs protruding through torn side flesh
+  const ribX = heavy ? 0.185 : bloater ? 0.23 : 0.125;
   for (let i = 0; i < 4; i++) {
-    const rib = part(g.rib, boneMat, heavy ? 0.245 : bloater ? 0.29 : 0.175, 0.33 + i * 0.052, 0.03);
-    rib.rotation.z = Math.PI / 2;
-    rib.rotation.y = -0.24;
-    rib.scale.setScalar(1 - i * 0.09);
+    const rib = part(g.rib, boneMat, ribX, 0.33 + i * 0.052, 0.055);
+    rib.rotation.set(Math.PI * 0.45, 0.48, -0.2);
+    rib.scale.setScalar(1 - i * 0.08);
     hips.add(rib);
     detail.push(rib);
   }
 
-  // Bloodied field dressing across the chest, and the dark soak under it.
-  const wrap = part(g.bandage, M.bandage, -0.01, 0.5, 0.15);
+  // Dirty bandage wrap across flank (no floating red jellybean sphere!)
+  const wrap = part(g.bandage, M.bandage, -0.01, 0.5, 0.135);
   wrap.rotation.z = 0.55;
   hips.add(wrap);
-  const stain = part(g.stain, M.blood, -0.025, 0.52, 0.155);
-  stain.scale.set(1.5, 0.72, 0.32);
-  hips.add(stain);
-  detail.push(wrap, stain);
+  detail.push(wrap);
 
-  // Neck + head.
+  // Neck + sculpted gaunt tendons + sculpted skull head
   const neck = new THREE.Group();
   neck.position.set(0, 0.63, 0);
   hips.add(neck);
-  const neckMesh = part(g.neck, skinMat, 0, 0.03, 0);
+  const neckMesh = part(g.neck, skinMat, 0, 0.04, 0);
   neck.add(neckMesh);
+  for (const sx of [-1, 1]) {
+    const tendon = part(g.tendon, skinMat, sx * 0.042, 0.055, 0.032, { rotate: [0.18, 0, sx * -0.22] });
+    neck.add(tendon);
+    detail.push(tendon);
+  }
 
-  const head = part(g.head, skinMat, 0, 0.18, 0.01, { castShadow: true });
+  const head = part(g.head, skinMat, 0, 0.185, 0.01, { castShadow: true });
   neck.add(head);
-  const brow = part(g.brow, skinMat, 0, 0.235, 0.115);
-  neck.add(brow);
-  const nose = part(g.nose, skinMat, 0, 0.175, 0.145);
-  neck.add(nose);
 
-  // Sunken dark orbital sockets + burning pupils + subtle ominous pinpoint eye-glint halos.
-  const socketL = part(g.socket, M.socket, -0.062, 0.205, 0.112);
+  // Track every head-mounted mesh in `headAttachments` so decapitation hides 100% of them!
+  const headAttachments = [];
+  const eyeGlints = [];
+  const socketL = part(g.socket, M.socket, -0.054, 0.206, 0.098);
   const socketR = socketL.clone();
-  socketR.position.x = 0.062;
+  socketR.position.x = 0.054;
   neck.add(socketL, socketR);
+  headAttachments.push(socketL, socketR);
   if (typeKey === 'juggernaut') {
-    // Ballistic riot helmet & glowing recessed amber visor slit (completely distinct boss-like tank silhouette!)
-    const helmMat = propMat('juggArmor', () => new THREE.MeshStandardMaterial({ color: 0x2c343e, roughness: 0.48, metalness: 0.72 }));
-    const helm = part(propGeo('juggHelm', () => new THREE.SphereGeometry(0.175, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)), helmMat, 0, 0.205, 0.005);
+    const helmMat = propMat('juggArmor', () => new THREE.MeshStandardMaterial({
+      color: 0xffffff, map: corrodedMetalTex(0x3a434c), roughness: 0.6, metalness: 0.58,
+    }));
+    const helm = part(propGeo('juggHelm', () => new THREE.SphereGeometry(0.176, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62)), helmMat, 0, 0.21, 0.004);
     neck.add(helm);
-    const brim = part(propGeo('juggBrim', () => new THREE.BoxGeometry(0.32, 0.045, 0.14)), helmMat, 0, 0.225, 0.115);
+    const brim = part(propGeo('juggBrim', () => new THREE.BoxGeometry(0.32, 0.042, 0.14)), helmMat, 0, 0.23, 0.115);
     neck.add(brim);
-    const visor = part(propGeo('juggVisor', () => new THREE.BoxGeometry(0.24, 0.055, 0.03)), eyeMat, 0, 0.195, 0.165);
+    const visor = part(propGeo('juggVisor', () => new THREE.BoxGeometry(0.23, 0.048, 0.025)),
+      propMat('juggVisorMat', () => new THREE.MeshStandardMaterial({ color: 0xffaa22, emissive: 0xd97a00, emissiveIntensity: 0.85, roughness: 0.18, toneMapped: false })),
+      0, 0.198, 0.162);
     neck.add(visor);
+    headAttachments.push(helm, brim, visor);
   } else {
-    neck.add(part(g.eye, eyeMat, -0.062, 0.205, 0.128));
-    neck.add(part(g.eye, eyeMat, 0.062, 0.205, 0.128));
-    const eyeGlowL = glowSprite(def.eye, heavy ? 0.18 : 0.13, 0.55);
-    eyeGlowL.position.set(-0.062, 0.205, 0.145);
-    const eyeGlowR = glowSprite(def.eye, heavy ? 0.18 : 0.13, 0.55);
-    eyeGlowR.position.set(0.062, 0.205, 0.145);
-    neck.add(eyeGlowL, eyeGlowR);
+    const eyeL = part(g.eye, eyeMat, -0.054, 0.206, 0.112);
+    const eyeR = part(g.eye, eyeMat, 0.054, 0.206, 0.112);
+    neck.add(eyeL, eyeR);
+    headAttachments.push(eyeL, eyeR);
+    const glintColor = typeKey === 'stalker' ? 0x62f2ff : typeKey === 'screamer' ? 0xff78be : typeKey === 'spitter' || typeKey === 'bloater' ? 0xaad855 : 0xffe4b8;
+    const gL = glowSprite(glintColor, 0.048, 0.2);
+    gL.position.set(-0.054, 0.206, 0.138);
+    const gR = glowSprite(glintColor, 0.048, 0.2);
+    gR.position.set(0.054, 0.206, 0.138);
+    gL.userData.baseSize = 0.048;
+    gR.userData.baseSize = 0.048;
+    neck.add(gL, gR);
+    eyeGlints.push(gL, gR);
+    headAttachments.push(gL, gR);
   }
   if (typeKey === 'stalker') {
-    const hoodMat = propMat('stalkerCowl', () => new THREE.MeshStandardMaterial({ color: 0x1e2636, roughness: 0.92, side: THREE.DoubleSide }));
-    const hood = part(propGeo('stalkerHood', () => new THREE.SphereGeometry(0.185, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)), hoodMat, 0, 0.22, -0.02);
-    hood.rotation.x = -0.3;
+    const hoodMat = propMat('stalkerCowl', () => new THREE.MeshStandardMaterial({ color: 0xffffff, map: clothTexture(0x232c3b), roughness: 0.96, side: THREE.DoubleSide }));
+    const hood = part(propGeo('stalkerHood', () => new THREE.SphereGeometry(0.188, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.58)), hoodMat, 0, 0.225, -0.02);
+    hood.rotation.x = -0.34;
     neck.add(hood);
+    headAttachments.push(hood);
   }
 
-  const jaw = part(g.jaw, skinMat, 0, 0.055, 0.055);
-  jaw.rotation.x = 0.2;
+  // Deep pitch-dark oral cavity behind gaping jaw
+  const cavity = part(g.mouthCavity, M.cavity, 0, 0.095, 0.088);
+  neck.add(cavity);
+  const jaw = part(g.jaw, skinMat, 0, 0.068, 0.048);
+  jaw.rotation.x = typeKey === 'screamer' ? 0.52 : 0.22;
   neck.add(jaw);
-  // Teeth, top and bottom rows, unevenly spaced so the grin reads as broken.
-  for (let i = -2; i <= 2; i++) {
-    const tooth = part(g.tooth, boneMat, i * 0.038, 0.098, 0.118);
-    tooth.rotation.z = i * 0.09;
+  headAttachments.push(cavity, jaw);
+  // Subtle irregular upper/lower teeth tucked neatly inside dark maw (zero protruding shark spikes)
+  for (let i = -3; i <= 3; i++) {
+    if (i === 1 && (variantIdx % 2 === 0)) continue;
+    const tooth = part(g.tooth, boneMat, i * 0.019, 0.104, 0.112 + (1 - Math.abs(i) / 4) * 0.01);
+    tooth.rotation.set(Math.PI, 0, i * 0.1);
+    tooth.scale.set(0.8, 0.72 + ((i + 4) % 2) * 0.2, 0.75);
     neck.add(tooth);
-    const lower = part(g.tooth, boneMat, i * 0.034, 0.062, 0.112);
-    lower.rotation.z = i * -0.12;
-    lower.scale.setScalar(0.8);
-    neck.add(lower);
+    headAttachments.push(tooth);
+    const lower = part(g.tooth, boneMat, i * 0.017, 0.072, 0.104);
+    lower.rotation.set(0, 0, i * -0.1);
+    lower.scale.set(0.7, 0.65, 0.68);
+    jaw.add(lower);
+    headAttachments.push(lower);
     detail.push(tooth, lower);
   }
-  const tongue = part(g.tongue, M.tongue, 0, 0.088, 0.108);
-  tongue.rotation.x = 1.15;
+  const tongue = part(g.tongue, M.tongue, 0.006, 0.076, 0.086);
+  tongue.rotation.set(1.22, 0.12, 0.1);
   jaw.add(tongue);
+  headAttachments.push(tongue);
   detail.push(tongue);
 
-  // Matted hair on the crown: a cheap, unmistakable silhouette change.
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.4;
-    const tuft = part(g.hair, M.hair, Math.cos(a) * 0.086, 0.285 + (i % 3) * 0.014, Math.sin(a) * 0.086);
-    tuft.scale.set(1, 0.65 + (i % 4) * 0.22, 1);
-    neck.add(tuft);
-    detail.push(tuft);
+  // Receding matted hair cap hugging upper-back cranium (zero black forehead triangles!)
+  if (typeKey !== 'juggernaut' && typeKey !== 'stalker') {
+    const hairCap = part(g.hair, M.hair, 0, 0.205, -0.012);
+    hairCap.rotation.x = -0.34;
+    hairCap.scale.set(0.98, 1.12, 1.02);
+    neck.add(hairCap);
+    headAttachments.push(hairCap);
+    detail.push(hairCap);
   }
 
   if (spitter || bloater) {
-    // Swollen acid sac: the one thing you need to read from across the street.
-    // It stays visible at every distance (unlike the LOD detail) because it is
-    // the read that tells you to shoot at range.
-    const sac = part(g.sac, M.acid, 0, 0.34, -0.15);
-    sac.scale.set(bloater ? 1.85 : 1.05, bloater ? 1.6 : 0.92, bloater ? 1.3 : 0.8);
+    const sac = part(g.sac, M.acid, 0, 0.34, -0.14);
+    sac.scale.set(bloater ? 1.55 : 0.96, bloater ? 1.38 : 0.88, bloater ? 1.18 : 0.78);
     hips.add(sac);
     sac.userData.part = 'lowerTorso';
     extraHits.push(sac);
-    const sacGlow = glowSprite(0x9dff3d, bloater ? 1.7 : 0.85, bloater ? 0.62 : 0.5);
-    sacGlow.position.set(0, 0.36, -0.22);
+    const sacGlow = glowSprite(0x98b842, bloater ? 0.95 : 0.52, bloater ? 0.28 : 0.22);
+    sacGlow.position.set(0, 0.36, -0.2);
     hips.add(sacGlow);
     if (bloater) {
-      // Flank sacs + yellow/black ruptured hazmat harness straps.
-      for (const s of [-1, 1]) {
-        const side = part(g.sac, M.acid, s * 0.21, 0.18, -0.01);
-        side.scale.set(0.85, 1.25, 0.85);
-        side.userData.part = 'lowerTorso';
-        hips.add(side);
-        extraHits.push(side);
-      }
-      const hazStrap = part(propGeo('bloatStrap', () => new THREE.BoxGeometry(0.56, 0.06, 0.44)),
-        propMat('hazardYellow', () => new THREE.MeshStandardMaterial({ color: 0xffc233, emissive: 0x9a6400, emissiveIntensity: 0.45, roughness: 0.45 })),
+      // Asymmetric bloated pustule blisters tucked tightly into torso (no neon bike wheels!)
+      const sideL = part(g.sac, M.acid, -0.19, 0.24, 0.04);
+      sideL.scale.set(0.72, 0.95, 0.72);
+      sideL.userData.part = 'lowerTorso';
+      const sideR = part(g.sac, M.acid, 0.2, 0.15, -0.03);
+      sideR.scale.set(0.62, 0.82, 0.65);
+      sideR.userData.part = 'lowerTorso';
+      hips.add(sideL, sideR);
+      extraHits.push(sideL, sideR);
+      const hazStrap = part(propGeo('bloatStrap', () => new THREE.BoxGeometry(0.54, 0.056, 0.44)),
+        propMat('hazardYellow', () => new THREE.MeshStandardMaterial({ color: 0xc89a2c, roughness: 0.68 })),
         0, 0.46, 0.02);
       hips.add(hazStrap);
     }
-    const drool = part(g.tongue, M.acid, 0, 0.045, 0.125);
-    drool.scale.set(0.8, 1.5, 0.8);
+    const drool = part(g.tongue, M.acid, 0, 0.032, 0.118);
+    drool.scale.set(0.58, 1.35, 0.58);
     jaw.add(drool);
+    headAttachments.push(drool);
     detail.push(drool);
   }
 
-  // Arms: shoulder -> upperArm -> elbow joint -> foreArm -> hand (zero gaps!).
-  const shoulderX = thin ? 0.20 : heavy ? 0.295 : 0.235;
+  // Wound stumps (hidden until dismemberment severs that limb!)
+  const neckStump = buildWoundStump(g, boneMat, M.gore, 1.08);
+  neckStump.position.set(0, 0.08, 0);
+  neck.add(neckStump);
+
+  // Arms: shoulder -> upperArm -> elbow joint -> foreArm -> clawed hand
+  const shoulderX = thin ? 0.205 : heavy ? 0.30 : 0.238;
   const arm = (side) => {
+    const stump = buildWoundStump(g, boneMat, M.gore, heavy ? 1.25 : 0.95, 0, side * -Math.PI / 2);
+    stump.position.set(side * shoulderX, 0.54, 0);
+    hips.add(stump);
+
     const shoulder = new THREE.Group();
     shoulder.position.set(side * shoulderX, 0.54, 0);
     hips.add(shoulder);
@@ -589,23 +1093,27 @@ export function buildZombieModel(typeKey, def) {
     elbow.add(fore);
     const hand = part(g.hand, skinMat, 0, -0.34, 0.015);
     elbow.add(hand);
-    // Fingers & thumb registered as close-up detail so hand base stays attached on Low.
     for (let f = 0; f < 4; f++) {
-      const finger = part(g.finger, skinMat, -0.021 + f * 0.014, -0.046, 0.014);
-      finger.rotation.x = 0.4;
+      const finger = part(g.finger, skinMat, -0.022 + f * 0.0145, -0.052, 0.016);
+      finger.rotation.x = 0.52;
       hand.add(finger);
       detail.push(finger);
     }
-    const thumb = part(g.finger, skinMat, 0.03, -0.014, 0.004);
-    thumb.rotation.z = -0.85;
+    const thumb = part(g.finger, skinMat, 0.03, -0.014, 0.006);
+    thumb.rotation.z = -0.9;
     hand.add(thumb);
     detail.push(thumb);
-    return { shoulder, elbow, hand, upper, fore };
+    if (typeKey === 'stalker') {
+      // Forearm bone-spur slasher blades on Stalker
+      const spur = part(propGeo('stalkerSpur', () => new THREE.ConeGeometry(0.018, 0.28, 5)), boneMat, side * 0.038, -0.26, 0.055, { rotate: [0.35, 0, side * -0.18] });
+      elbow.add(spur);
+    }
+    return { shoulder, elbow, hand, upper, fore, stump };
   };
   const armL = arm(-1);
   const armR = arm(1);
 
-  // Legs: hip -> thigh -> knee joint -> shin -> foot (zero gaps!).
+  // Legs: hip -> thigh -> knee joint -> shin -> foot (+ hidden thigh stump!)
   const hipX = thin ? 0.11 : heavy ? 0.17 : 0.13;
   const leg = (side) => {
     const hip = new THREE.Group();
@@ -613,6 +1121,9 @@ export function buildZombieModel(typeKey, def) {
     hips.add(hip);
     const thigh = part(g.thigh, pantsMat, 0, -0.21, 0, { castShadow: true });
     hip.add(thigh);
+    const stump = buildWoundStump(g, boneMat, M.gore, heavy ? 1.3 : 1.0, Math.PI, 0);
+    stump.position.set(0, -0.40, 0);
+    hip.add(stump);
 
     const knee = new THREE.Group();
     knee.position.set(0, -0.42, 0);
@@ -620,15 +1131,13 @@ export function buildZombieModel(typeKey, def) {
     knee.add(part(g.kneeJoint, pantsMat, 0, 0, 0));
     const shin = part(g.shin, pantsMat, 0, -0.21, 0);
     knee.add(shin);
-    const foot = part(g.foot, skinMat, 0, -0.42, 0);
+    const foot = part(g.foot, M.boot, 0, -0.42, 0);
     knee.add(foot);
-    return { hip, knee, foot, thigh, shin };
+    return { hip, knee, foot, thigh, shin, stump };
   };
   const legL = leg(-1);
   const legR = leg(1);
 
-  // Locational anatomical hitboxes: loose outer `shirt` is kept cosmetic so
-  // overlapping jacket/torso geometry never produces phantom duplicate hits.
   if (typeKey !== 'lurker') {
     head.userData.part = 'head';
     head.userData.limbId = 'head';
@@ -652,8 +1161,6 @@ export function buildZombieModel(typeKey, def) {
   ];
   for (const limb of limbHits) limb.userData.part = 'limb';
 
-  // Small facial and hand detail is skipped with distance: at forty bodies it
-  // is the difference between a few hundred draw calls and a thousand.
   return {
     group,
     rig: {
@@ -663,11 +1170,13 @@ export function buildZombieModel(typeKey, def) {
       neckMesh,
       head,
       jaw,
+      eyeGlints,
+      stumps: { head: neckStump, armL: armL.stump, armR: armR.stump, legL: legL.stump, legR: legR.stump },
       armL: { shoulder: armL.shoulder, elbow: armL.elbow, hand: armL.hand, upper: armL.upper, fore: armL.fore },
       armR: { shoulder: armR.shoulder, elbow: armR.elbow, hand: armR.hand, upper: armR.upper, fore: armR.fore },
       legL: { hip: legL.hip, knee: legL.knee, foot: legL.foot, thigh: legL.thigh, shin: legL.shin },
       legR: { hip: legR.hip, knee: legR.knee, foot: legR.foot, thigh: legR.thigh, shin: legR.shin },
-      facialDetail: [brow, nose, jaw, socketL, socketR, tongue],
+      facialDetail: headAttachments,
     },
     hitMeshes: [head, neckMesh, chest, belly, pelvis, ...limbHits, ...extraHits],
     detail,
@@ -1827,158 +2336,167 @@ function buildRifle() {
   return g;
 }
 
-function buildLurker() {
-  const g = new THREE.Group();
-  const torsoMat = propMat('lurkerTorso', () => new THREE.MeshStandardMaterial({ color: 0x4f4742, roughness: 0.9, metalness: 0.04 }));
-  const headMat = propMat('lurkerHead', () => new THREE.MeshStandardMaterial({ color: 0x62564d, roughness: 0.86 }));
-  const eyeMat = propMat('lurkerEye', () => new THREE.MeshStandardMaterial({ color: 0xffb04d, emissive: 0xffb04d, emissiveIntensity: 4.5, toneMapped: false }));
-  const armMat = propMat('lurkerArm', () => new THREE.MeshStandardMaterial({ color: 0x5c5048, roughness: 0.88 }));
-  const legMat = propMat('lurkerLeg', () => new THREE.MeshStandardMaterial({ color: 0x302b27, roughness: 0.94 }));
-  const cloakMat = propMat('lurkerCloak', () => new THREE.MeshStandardMaterial({ color: 0x262320, roughness: 0.98, side: THREE.DoubleSide }));
-  const jawMat = propMat('lurkerJaw', () => new THREE.MeshStandardMaterial({ color: 0x3e3531, roughness: 0.9 }));
+// Complete Lurker rebuild: fixes the cyclops eye and orphan hips/neck rig bug so
+// hips, neck, head, jaw, spine fins, dual sunken amber eyes & elongated claws ALL animate cleanly!
+function buildLurkerModel(def) {
+  const g = sharedBody('lurker', def);
+  const M = matsFor('lurker', def, 0);
+  const shroudMat = propMat('lurkerShroud', () => new THREE.MeshStandardMaterial({
+    color: 0xffffff, map: clothTexture(0x211e1d), bumpMap: clothBumpTexture(), bumpScale: 0.015, roughness: 0.96, side: THREE.DoubleSide,
+  }));
+  const scale = def.scale || 0.86;
+  const group = new THREE.Group();
+  group.scale.setScalar(scale);
 
-  const torso = new THREE.Mesh(propGeo('lurkerTorsoG', () => new THREE.CapsuleGeometry(0.13, 0.42, 5, 10)), torsoMat);
-  torso.position.y = 0.5;
-  torso.rotation.x = 0.18;
-  g.add(torso);
+  const hips = new THREE.Group();
+  hips.position.y = 0.38;
+  group.add(hips);
 
-  const head = new THREE.Mesh(propGeo('lurkerHeadG', () => new THREE.SphereGeometry(0.11, 10, 8)), headMat);
-  head.position.set(0, 0.74, -0.04);
-  head.scale.set(1, 0.82, 0.9);
-  g.add(head);
+  const torso = part(g.chest, M.skin, 0, 0.24, 0, { castShadow: true });
+  torso.scale.set(0.95, 1.05, 0.92);
+  torso.userData.part = 'upperTorso';
+  hips.add(torso);
 
-  const eye = new THREE.Mesh(propGeo('lurkerEyeG', () => new THREE.SphereGeometry(0.028, 6, 5)), eyeMat);
-  eye.position.set(0, 0.7, 0.06);
-  g.add(eye);
+  // Torn burial shroud draped strictly over back shoulders (leaves pale chest & ribs visible!)
+  const cloak = part(propGeo('lurkerShroudG', () => jitterHem(new THREE.CylinderGeometry(0.15, 0.25, 0.42, 10, 3, true, Math.PI * 0.55, Math.PI * 0.9), 0.14, 709)), shroudMat, 0, 0.26, -0.02);
+  cloak.rotation.x = 0.28;
+  hips.add(cloak);
 
-  const upperArmG = propGeo('lurkerUAG', () => new THREE.CapsuleGeometry(0.04, 0.26, 3, 7));
-  const foreArmG = propGeo('lurkerFAG', () => new THREE.CapsuleGeometry(0.032, 0.26, 3, 7));
-  const handG = propGeo('lurkerHandG', () => new THREE.CapsuleGeometry(0.028, 0.06, 3, 5));
-  const arm = (side) => {
+  // Jagged dorsal predator spine fins (never hidden by LOD so silhouette stays unmistakable)
+  const finG = propGeo('lurkerFin', () => new THREE.ConeGeometry(0.028, 0.14, 4));
+  for (let i = 0; i < 4; i++) {
+    const fin = part(finG, M.bone, 0, 0.18 + i * 0.095, -0.155, { rotate: [-0.92, 0, 0] });
+    hips.add(fin);
+  }
+
+  const neck = new THREE.Group();
+  neck.position.set(0, 0.48, 0.05);
+  hips.add(neck);
+  const neckMesh = part(g.neck, M.skin, 0, 0.04, 0);
+  neckMesh.userData.part = 'upperTorso';
+  neck.add(neckMesh);
+
+  const head = part(g.head, M.skin, 0, 0.16, 0.02, { castShadow: true });
+  head.scale.set(0.95, 0.88, 1.06);
+  head.userData.part = 'head';
+  head.userData.limbId = 'head';
+  neck.add(head);
+
+  // Dual sunken dark orbital sockets + dual eerie amber predator eyes (NO cyclops!)
+  const socketL = part(g.socket, M.socket, -0.052, 0.178, 0.102);
+  const socketR = socketL.clone(); socketR.position.x = 0.052;
+  const eyeL = part(g.eye, M.eye, -0.052, 0.178, 0.118);
+  const eyeR = part(g.eye, M.eye, 0.052, 0.178, 0.118);
+  const glintL = glowSprite(0xffb84d, 0.078, 0.38);
+  glintL.position.set(-0.052, 0.178, 0.142);
+  glintL.userData.baseSize = 0.078;
+  const glintR = glowSprite(0xffb84d, 0.078, 0.38);
+  glintR.position.set(0.052, 0.178, 0.142);
+  glintR.userData.baseSize = 0.078;
+  neck.add(socketL, socketR, eyeL, eyeR, glintL, glintR);
+
+  const cavity = part(g.mouthCavity, M.cavity, 0, 0.095, 0.09);
+  const jaw = part(g.jaw, M.skin, 0, 0.058, 0.058);
+  jaw.rotation.x = 0.38;
+  neck.add(cavity, jaw);
+
+  const detail = [];
+  const headAttachments = [socketL, socketR, eyeL, eyeR, glintL, glintR, cavity, jaw];
+  for (let i = -2; i <= 2; i++) {
+    const fang = part(g.tooth, M.bone, i * 0.021, 0.104, 0.114);
+    fang.rotation.set(Math.PI, 0, i * 0.12);
+    fang.scale.set(0.8, i === -2 || i === 2 ? 1.2 : 0.82, 0.78);
+    neck.add(fang);
+    headAttachments.push(fang);
+    detail.push(fang);
+  }
+
+  const neckStump = buildWoundStump(g, M.bone, M.gore, 0.95);
+  neckStump.position.set(0, 0.08, 0);
+  neck.add(neckStump);
+
+  // Elongated bony scuttling arms with wicked long claws
+  const buildArm = (side) => {
+    const stump = buildWoundStump(g, M.bone, M.gore, 0.85, 0, side * -Math.PI / 2);
+    stump.position.set(side * 0.18, 0.42, 0.02);
+    hips.add(stump);
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.16, 0.56, 0);
-    g.add(shoulder);
-    const upper = new THREE.Mesh(upperArmG, armMat);
-    upper.position.set(0, -0.16, 0);
+    shoulder.position.set(side * 0.18, 0.42, 0.02);
+    hips.add(shoulder);
+    const upper = part(g.upperArm, M.skin, 0, -0.15, 0);
+    upper.userData.part = 'limb'; upper.userData.limbId = side < 0 ? 'armL' : 'armR';
     shoulder.add(upper);
     const elbow = new THREE.Group();
-    elbow.position.set(0, -0.34, 0);
-    shoulder.userData.elbow = elbow;
+    elbow.position.set(0, -0.32, 0);
     shoulder.add(elbow);
-    const fore = new THREE.Mesh(foreArmG, armMat);
-    fore.position.set(0, -0.13, 0);
+    const fore = part(g.foreArm, M.skin, 0, -0.16, 0);
+    fore.scale.set(0.88, 1.16, 0.88);
+    fore.userData.part = 'limb'; fore.userData.limbId = side < 0 ? 'armL' : 'armR';
     elbow.add(fore);
-    const hand = new THREE.Mesh(handG, armMat);
-    hand.position.set(0, -0.3, 0.04);
+    const hand = part(g.hand, M.skin, 0, -0.35, 0.02);
     elbow.add(hand);
-    shoulder.userData.elbow = elbow;
-    shoulder.userData.hand = hand;
-    return shoulder;
+    for (let f = 0; f < 4; f++) {
+      const claw = part(g.finger, M.bone, -0.024 + f * 0.016, -0.058, 0.018);
+      claw.scale.set(1.1, 1.55, 1.1);
+      claw.rotation.x = 0.58;
+      hand.add(claw);
+      detail.push(claw);
+    }
+    return { shoulder, elbow, hand, upper, fore, stump };
   };
-  const armL = arm(-1);
-  const armR = arm(1);
-  g.add(armL, armR);
+  const armL = buildArm(-1);
+  const armR = buildArm(1);
 
-  const thighG = propGeo('lurkerThG', () => new THREE.CapsuleGeometry(0.05, 0.18, 3, 7));
-  const shinG = propGeo('lurkerShG', () => new THREE.CapsuleGeometry(0.04, 0.18, 3, 7));
-  const footG = propGeo('lurkerFtG', () => new THREE.BoxGeometry(0.08, 0.05, 0.16));
-  const leg = (side) => {
+  const buildLeg = (side) => {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.11, 0.18, 0);
-    g.add(hip);
-    const thigh = new THREE.Mesh(thighG, legMat);
-    thigh.position.set(0, -0.1, 0);
+    hip.position.set(side * 0.13, 0.02, 0);
+    hips.add(hip);
+    const thigh = part(g.thigh, M.pants, 0, -0.14, 0);
+    thigh.scale.set(0.88, 0.72, 0.88);
+    thigh.userData.part = 'limb'; thigh.userData.limbId = side < 0 ? 'legL' : 'legR';
     hip.add(thigh);
+    const stump = buildWoundStump(g, M.bone, M.gore, 0.88, Math.PI, 0);
+    stump.position.set(0, -0.26, 0);
+    hip.add(stump);
     const knee = new THREE.Group();
-    knee.position.set(0, -0.26, 0);
-    hip.userData.knee = knee;
+    knee.position.set(0, -0.28, 0);
     hip.add(knee);
-    const shin = new THREE.Mesh(shinG, legMat);
-    shin.position.set(0, -0.1, 0);
+    const shin = part(g.shin, M.skin, 0, -0.14, 0);
+    shin.scale.set(0.82, 0.72, 0.82);
+    shin.userData.part = 'limb'; shin.userData.limbId = side < 0 ? 'legL' : 'legR';
     knee.add(shin);
-    const foot = new THREE.Mesh(footG, legMat);
-    foot.position.set(0, -0.26, 0.03);
+    const foot = part(g.foot, M.skin, 0, -0.28, 0);
+    foot.scale.set(0.75, 0.75, 0.82);
     knee.add(foot);
-    hip.userData.foot = foot;
-    return hip;
+    return { hip, knee, foot, thigh, shin, stump };
   };
-  const legL = leg(-1);
-  const legR = leg(1);
-  g.add(legL, legR);
+  const legL = buildLeg(-1);
+  const legR = buildLeg(1);
 
-  const cloak = new THREE.Mesh(propGeo('lurkerCloakG', () => new THREE.CylinderGeometry(0.18, 0.32, 0.5, 10, 1, true)), cloakMat);
-  cloak.position.y = 0.4;
-  cloak.rotation.x = 0.35;
-  g.add(cloak);
-
-  const jaw = new THREE.Mesh(propGeo('lurkerJawG', () => new THREE.BoxGeometry(0.08, 0.035, 0.09)), jawMat);
-  jaw.position.set(0, 0.67, 0.05);
-  jaw.rotation.x = 0.2;
-  g.add(jaw);
-
-  g.userData.rig = {
-    armL: { shoulder: armL, elbow: armL.userData.elbow, hand: armL.userData.hand },
-    armR: { shoulder: armR, elbow: armR.userData.elbow, hand: armR.userData.hand },
-    legL: { hip: legL, knee: legL.userData.knee, foot: legL.userData.foot },
-    legR: { hip: legR, knee: legR.userData.knee, foot: legR.userData.foot },
-  };
-  g.userData.jaw = jaw;
-  g.userData.muzzle = new THREE.Vector3(0, 0.7, -0.18);
-  return g;
-}
-
-function buildLurkerModel(def) {
-  const g = buildLurker();
-  const scale = def.scale || 0.86;
-  g.scale.setScalar(scale);
-
-  // Lurkers keep head, torso, and limb hit volumes cleanly separated.
-  const head = g.children.find((c) => c.position.y > 0.7 && c.geometry && c.geometry.type === 'SphereGeometry');
-  const body = g.children.find((c) => c.geometry && c.geometry.type === 'CapsuleGeometry' && c.position.y < 0.6);
-  const hitMeshes = [];
-  if (head) {
-    head.userData.part = 'head';
-    hitMeshes.push(head);
-  }
-  if (body) {
-    body.userData.part = 'upperTorso';
-    hitMeshes.push(body);
-  }
-  const rig = g.userData.rig || {};
-  for (const limbRoot of [rig.armL?.shoulder, rig.armR?.shoulder, rig.legL?.hip, rig.legR?.hip]) {
-    if (!limbRoot) continue;
-    limbRoot.traverse((child) => {
-      if (child.isMesh) {
-        child.userData.part = 'limb';
-        hitMeshes.push(child);
-      }
-    });
-  }
-
-  // Minimal rig so the animator can still read a neck and hips from the lurker.
-  const hips = new THREE.Group();
-  hips.position.y = 0.18;
-  g.add(hips);
-  const neck = new THREE.Group();
-  neck.position.set(0, 0.56, 0);
-  hips.add(neck);
-
-  const limbs = g.userData.rig || {};
+  const hitMeshes = [
+    head, neckMesh, torso,
+    armL.upper, armL.fore, armR.upper, armR.fore,
+    legL.thigh, legL.shin, legR.thigh, legR.shin,
+  ];
   return {
-    group: g,
+    group,
     rig: {
       hips,
-      torso: body || g,
+      torso,
       neck,
-      head: head || g,
-      jaw: g.userData.jaw || null,
-      armL: limbs.armL || { shoulder: new THREE.Group(), elbow: new THREE.Group(), hand: new THREE.Group() },
-      armR: limbs.armR || { shoulder: new THREE.Group(), elbow: new THREE.Group(), hand: new THREE.Group() },
-      legL: limbs.legL || { hip: new THREE.Group(), knee: new THREE.Group(), foot: new THREE.Group() },
-      legR: limbs.legR || { hip: new THREE.Group(), knee: new THREE.Group(), foot: new THREE.Group() },
+      neckMesh,
+      head,
+      jaw,
+      eyeGlints: [glintL, glintR],
+      stumps: { head: neckStump, armL: armL.stump, armR: armR.stump, legL: legL.stump, legR: legR.stump },
+      armL: { shoulder: armL.shoulder, elbow: armL.elbow, hand: armL.hand, upper: armL.upper, fore: armL.fore },
+      armR: { shoulder: armR.shoulder, elbow: armR.elbow, hand: armR.hand, upper: armR.upper, fore: armR.fore },
+      legL: { hip: legL.hip, knee: legL.knee, foot: legL.foot, thigh: legL.thigh, shin: legL.shin },
+      legR: { hip: legR.hip, knee: legR.knee, foot: legR.foot, thigh: legR.thigh, shin: legR.shin },
+      facialDetail: headAttachments,
     },
     hitMeshes,
-    detail: [],
+    detail,
   };
 }
 

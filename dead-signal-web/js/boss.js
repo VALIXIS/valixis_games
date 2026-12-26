@@ -202,24 +202,40 @@ export function initGatekeeperBoss(boss, THREE = null) {
   boss.abilityCooldownScale = 1.0;
   boss.poiseActive = true; // High poise during abilities
 
-  // Setup visual weakpoint pustule on upper spine/back
+  // Setup sculpted dorsal spine weakpoint fissure & layered riveted riot armor
   if (THREE && boss.rig && boss.rig.hips) {
-    const pustuleGeo = new THREE.SphereGeometry(0.19, 8, 8);
-    // Non-uniform bulging shape
-    pustuleGeo.scale(1.2, 1.5, 0.95);
+    // Dark bruised spinal tumor fissure with protruding ivory ribs (not a smooth apricot egg!)
     const pustuleMat = new THREE.MeshStandardMaterial({
-      color: 0xff6600,
-      emissive: 0xff3b00,
-      emissiveIntensity: 1.4,
-      roughness: 0.35,
+      color: 0xcc4412,
+      emissive: 0xd93000,
+      emissiveIntensity: 1.15,
+      roughness: 0.18,
+      metalness: 0.06,
     });
+    const fissureBoneMat = new THREE.MeshStandardMaterial({ color: 0xc8bfa0, roughness: 0.6 });
+    const pustuleGeo = new THREE.SphereGeometry(0.165, 12, 10);
+    pustuleGeo.scale(1.08, 1.38, 0.86);
     const pustule = new THREE.Mesh(pustuleGeo, pustuleMat);
-    // Positioned on upper spine / dorsal back: x=0, y=0.52, z=-0.17 (behind back)
-    pustule.position.set(0, 0.52, -0.17);
+    pustule.position.set(0, 0.48, -0.175);
     pustule.rotation.x = -0.12;
     pustule.userData.part = 'weakpoint';
     pustule.userData.isWeakpoint = true;
     pustule.userData.zombie = boss;
+
+    // External curved ribs gripping outside the glowing core (negative z = further behind back!)
+    const ribGeo = new THREE.TorusGeometry(0.16, 0.02, 5, 12, Math.PI * 1.1);
+    for (const ry of [-0.14, 0.02, 0.15]) {
+      const rib = new THREE.Mesh(ribGeo, fissureBoneMat);
+      rib.position.set(0, ry, -0.02);
+      rib.rotation.set(Math.PI * 0.46, 0, Math.PI * -0.05);
+      pustule.add(rib);
+    }
+    const subGeo = new THREE.SphereGeometry(0.088, 8, 8);
+    for (const [ox, oy, oz] of [[-0.12, 0.09, -0.05], [0.12, -0.05, -0.04]]) {
+      const sub = new THREE.Mesh(subGeo, pustuleMat);
+      sub.position.set(ox, oy, oz);
+      pustule.add(sub);
+    }
     boss.rig.hips.add(pustule);
 
     boss.spinePustule = pustule;
@@ -227,17 +243,43 @@ export function initGatekeeperBoss(boss, THREE = null) {
       boss.hitMeshes.push(pustule);
     }
 
-    // Attach heavy armor plates on chest/shoulders
+    // Tightly fitted layered cracked riot armor, gorget & impaled bent rebar
     const plateMat = new THREE.MeshStandardMaterial({
-      color: 0x3d4349,
-      metalness: 0.65,
-      roughness: 0.45,
+      color: 0x424a50,
+      metalness: 0.56,
+      roughness: 0.58,
     });
-    const plateGeo = new THREE.BoxGeometry(0.55, 0.42, 0.12);
-    const chestPlate = new THREE.Mesh(plateGeo, plateMat);
-    chestPlate.position.set(0, 0.48, 0.18); // Mounted over chest
-    boss.rig.hips.add(chestPlate);
-    boss.armorPlates = [chestPlate];
+    const rustMat = new THREE.MeshStandardMaterial({ color: 0x623828, metalness: 0.48, roughness: 0.72 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xd99b26, roughness: 0.65 });
+    const chestPlate = new THREE.Group();
+    chestPlate.position.set(0, 0.47, 0.215);
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.085), plateMat);
+    chestPlate.add(slab);
+    const gorget = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.11), plateMat);
+    gorget.position.set(0, 0.19, -0.015);
+    gorget.rotation.x = 0.28;
+    chestPlate.add(gorget);
+    const hazardStrip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.052, 0.025), hazardMat);
+    hazardStrip.position.set(0, -0.08, 0.049);
+    chestPlate.add(hazardStrip);
+    const rivetGeo = new THREE.SphereGeometry(0.019, 6, 5);
+    for (const [rx, ry] of [[-0.2, 0.12], [0.2, 0.12], [-0.2, -0.12], [0.2, -0.12]]) {
+      const rv = new THREE.Mesh(rivetGeo, rustMat);
+      rv.position.set(rx, ry, 0.046);
+      chestPlate.add(rv);
+    }
+    const rebar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.68, 6), rustMat);
+    rebar.position.set(0.24, 0.26, -0.08);
+    rebar.rotation.set(0.28, 0.18, -0.44);
+    chestPlate.add(rebar);
+
+    const shoulderPlate = new THREE.Mesh(new THREE.SphereGeometry(0.165, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), plateMat);
+    shoulderPlate.position.set(-0.3, 0.56, 0.01);
+    shoulderPlate.rotation.z = 0.58;
+    shoulderPlate.scale.set(1.0, 0.85, 1.25);
+
+    boss.rig.hips.add(chestPlate, shoulderPlate);
+    boss.armorPlates = [chestPlate, shoulderPlate];
   }
 
   return boss;
@@ -723,17 +765,45 @@ export function initHowlerBoss(boss, THREE = null) {
   boss.screamRadius = HOWLER_CONFIG.screamRadius;
   boss.baseSpeed = boss.speed || 3.2;
 
-  // Visual enhancements for The Howler: flared auditory crest and glowing amber eyes
+  // Sculpted multi-ridge acoustic rib-fin crest & ruptured vocal collar (no single cone!)
   if (THREE && boss.rig && boss.rig.neck) {
-    const crestGeo = new THREE.ConeGeometry(0.12, 0.45, 5);
-    crestGeo.rotateX(Math.PI * 0.4);
-    const crestMat = new THREE.MeshStandardMaterial({
-      color: 0x8a3a22,
-      roughness: 0.6,
-      emissive: 0x441100,
+    const crest = new THREE.Group();
+    const finBoneMat = new THREE.MeshStandardMaterial({ color: 0xc8bfa0, roughness: 0.62 });
+    const membraneMat = new THREE.MeshStandardMaterial({
+      color: 0x7c1f1a,
+      emissive: 0x4f0e08,
+      emissiveIntensity: 0.85,
+      roughness: 0.22,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
     });
-    const crest = new THREE.Mesh(crestGeo, crestMat);
-    crest.position.set(0, 0.35, -0.15);
+    for (let i = 0; i < 5; i++) {
+      const h = 0.24 + (4 - Math.abs(i - 2) * 0.9) * 0.08;
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(0.022, h, 5), finBoneMat);
+      const t = i - 2;
+      spine.position.set(t * 0.032, 0.29 + (i === 2 ? 0.04 : 0), -0.09 - Math.abs(t) * 0.02);
+      spine.rotation.set(-0.95 - i * 0.06, 0, t * -0.22);
+      crest.add(spine);
+    }
+    const finWeb = new THREE.Mesh(new THREE.CircleGeometry(0.18, 9, 0, Math.PI), new THREE.MeshStandardMaterial({
+      color: 0x451212,
+      emissive: 0x2b0706,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+      transparent: true,
+      opacity: 0.88,
+      side: THREE.DoubleSide,
+    }));
+    finWeb.position.set(0, 0.22, -0.14);
+    finWeb.rotation.x = -0.58;
+    crest.add(finWeb);
+    // Darker recessed bruised larynx ring
+    const larynx = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), membraneMat);
+    larynx.position.set(0, 0.01, 0.072);
+    larynx.scale.set(1.15, 0.72, 0.78);
+    crest.add(larynx);
+
     boss.rig.neck.add(crest);
     boss.howlerCrest = crest;
   }
@@ -751,39 +821,74 @@ export function initButcherBoss(boss, THREE = null) {
   boss.hookRange = BUTCHER_CONFIG.hookRange;
   boss.baseSpeed = boss.speed || 1.8;
 
-  // Visual cleaver and chain hook attached to limbs
+  // Sculpted heavy beveled cleaver, multi-link chained barbed meat hook & blood-caked apron
   if (THREE && boss.rig) {
-    // Heavy Cleaver on right arm
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x62686e, metalness: 0.82, roughness: 0.3 });
+    const bloodEdgeMat = new THREE.MeshStandardMaterial({ color: 0x5c080c, metalness: 0.16, roughness: 0.16 });
+    const ironRustMat = new THREE.MeshStandardMaterial({ color: 0x5c3628, metalness: 0.64, roughness: 0.56 });
+    const boneGripMat = new THREE.MeshStandardMaterial({ color: 0xc2b698, roughness: 0.72 });
+
+    // Heavy Butcher Cleaver on right arm
     const armR = boss.rig.armR;
     const parentR = armR ? (armR.elbow || armR.lower || armR.shoulder) : null;
     if (parentR) {
-      const bladeGeo = new THREE.BoxGeometry(0.18, 0.65, 0.08);
-      const bladeMat = new THREE.MeshStandardMaterial({
-        color: 0x5a5f66,
-        metalness: 0.8,
-        roughness: 0.35,
-      });
-      const blade = new THREE.Mesh(bladeGeo, bladeMat);
-      blade.position.set(0, -0.42, 0.12);
-      parentR.add(blade);
-      boss.cleaverBlade = blade;
+      const cleaver = new THREE.Group();
+      cleaver.position.set(0.02, -0.34, 0.08);
+      cleaver.rotation.x = 0.25;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.24, 8), boneGripMat);
+      grip.position.set(0, 0.02, -0.02);
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.12), ironRustMat);
+      guard.position.set(0, -0.09, 0.02);
+      const bladeBody = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.66, 0.23), steelMat);
+      bladeBody.position.set(0, -0.42, 0.06);
+      const bloodEdge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.65, 0.065), bloodEdgeMat);
+      bloodEdge.position.set(0, -0.42, 0.16);
+      const tipBevel = new THREE.Mesh(new THREE.ConeGeometry(0.115, 0.16, 4), bloodEdgeMat);
+      tipBevel.rotation.set(Math.PI, Math.PI / 4, 0);
+      tipBevel.scale.set(0.26, 1, 1.1);
+      tipBevel.position.set(0, -0.80, 0.08);
+      cleaver.rotation.set(0.2, 0.45, -0.18);
+      cleaver.add(grip, guard, bladeBody, bloodEdge, tipBevel);
+      parentR.add(cleaver);
+      boss.cleaverBlade = cleaver;
     }
 
-    // Barbed Meat Hook on left arm
+    // Multi-link rusty iron chain wrapped down left arm ending in sharp barbed curved meat hook
     const armL = boss.rig.armL;
     const parentL = armL ? (armL.elbow || armL.lower || armL.shoulder) : null;
     if (parentL) {
-      const hookGeo = new THREE.TorusGeometry(0.14, 0.035, 6, 12, Math.PI * 1.3);
-      const hookMat = new THREE.MeshStandardMaterial({
-        color: 0x884433,
-        metalness: 0.6,
-        roughness: 0.45,
-      });
-      const hookMesh = new THREE.Mesh(hookGeo, hookMat);
-      hookMesh.position.set(0, -0.38, 0.08);
-      hookMesh.rotation.x = Math.PI / 2;
-      parentL.add(hookMesh);
-      boss.meatHookMesh = hookMesh;
+      const hookRig = new THREE.Group();
+      hookRig.position.set(0, -0.26, 0.05);
+      const linkGeo = new THREE.TorusGeometry(0.058, 0.014, 5, 10);
+      for (let i = 0; i < 4; i++) {
+        const lk = new THREE.Mesh(linkGeo, ironRustMat);
+        lk.position.set(0, -i * 0.068, i * 0.025);
+        lk.rotation.y = i % 2 === 0 ? 0 : Math.PI / 2;
+        hookRig.add(lk);
+      }
+      const curve = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.024, 6, 14, Math.PI * 1.32), bloodEdgeMat);
+      curve.position.set(0, -0.34, 0.11);
+      curve.rotation.set(Math.PI / 2, 0.25, -0.4);
+      const point = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.16, 5), steelMat);
+      point.position.set(0.125, -0.39, 0.18);
+      point.rotation.set(0.4, 0.2, -2.35);
+      hookRig.add(curve, point);
+      parentL.add(hookRig);
+      boss.meatHookMesh = hookRig;
+    }
+
+    // Blood-caked leather butcher apron hanging over torso (tracked in armorPlates so reset removes it)
+    if (boss.rig.hips) {
+      const apronMat = new THREE.MeshStandardMaterial({ color: 0x3b1814, roughness: 0.48, side: THREE.DoubleSide });
+      const apron = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.72, 0.03), apronMat);
+      apron.position.set(0, 0.16, 0.22);
+      apron.rotation.x = 0.06;
+      const wetPatch = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 0.44), bloodEdgeMat);
+      wetPatch.position.set(0, -0.06, 0.018);
+      apron.add(wetPatch);
+      boss.rig.hips.add(apron);
+      boss.armorPlates = boss.armorPlates || [];
+      boss.armorPlates.push(apron);
     }
   }
 

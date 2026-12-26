@@ -68,11 +68,15 @@ export class Zombie {
     this.detailOn = true;
     // Per-body asymmetry. No two bodies walk the same way: one leg drags, the
     // back is bent a little differently, the head hangs at its own angle.
-    this.limp = 0.6 + rng() * 0.72;
-    this.hunch = 0.08 + rng() * 0.18;
-    this.headTilt = (rng() - 0.5) * 0.28;
-    this.twitchTimer = 1.2 + rng() * 3.4;
+    this.limp = 0.56 + rng() * 0.78;
+    this.hunch = 0.08 + rng() * 0.2;
+    this.headTilt = (rng() - 0.5) * 0.34;
+    this.variantIdx = Math.floor(rng() * 4);
+    this.deadArmSide = rng() > 0.55 ? 1 : 0; // occasional useless twisted hanging arm
+    this.twitchTimer = 0.9 + rng() * 2.8;
     this.twitch = 0;
+    this.twitchDir = rng() > 0.5 ? 1 : -1;
+    this.eyeGlintLevel = 0.22;
     this.deathRoll = 0;
     this.deathPitch = -Math.PI / 2;
     this.ranged = !!this.def.ranged;
@@ -118,7 +122,7 @@ export class Zombie {
   build() {
     let model = (typeof assets !== 'undefined' && assets && assets.has(this.type)) ? assets.instantiate(this.type) : null;
     if (!model) {
-      model = buildZombieModel(this.type, this.def);
+      model = buildZombieModel(this.type, this.def, this.variantIdx || 0);
     }
     this.group = model.group;
     this.rig = model.rig;
@@ -214,6 +218,11 @@ export class Zombie {
       if (this.rig.hips) {
         this.rig.hips.position.set(0, this.type === 'lurker' ? 0.38 : 0.9, 0);
         this.rig.hips.rotation.set(0, 0, 0);
+      }
+      if (this.rig.stumps) {
+        for (const k of ['head', 'armL', 'armR', 'legL', 'legR']) {
+          if (this.rig.stumps[k]) this.rig.stumps[k].visible = false;
+        }
       }
     }
 
@@ -489,13 +498,33 @@ export class Zombie {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
     }
 
-    // A body that is standing still still twitches.
+    // Uncanny broken-biomechanic twitches: abrupt neck-snap & jaw-shudder spasms
     this.twitchTimer -= dt;
     if (this.twitchTimer <= 0) {
-      this.twitchTimer = 1.4 + this.rng() * 4;
-      this.twitch = 0.32;
+      this.twitchTimer = (this.state === 'idle' ? 1.1 : 1.5) + this.rng() * 3.2;
+      this.twitch = 0.42;
+      this.twitchDir = this.rng() > 0.5 ? 1 : -1;
     }
-    this.twitch = Math.max(0, this.twitch - dt);
+    this.twitch = Math.max(0, this.twitch - dt * 1.45);
+
+    // Flashlight-beam eye-glint reactivity (per-instance sprite scale/opacity — never mutates shared material!)
+    if (this.rig && this.rig.eyeGlints && this.rig.eyeGlints.length) {
+      let targetGlint = 0.22;
+      if (ctx.flashlightActive && ctx.camPos && ctx.camDir && playerDist < 28) {
+        const inv = 1 / Math.max(0.01, playerDist);
+        const dot = ((-toPlayer.x) * inv) * ctx.camDir.x + ((-toPlayer.z) * inv) * ctx.camDir.z;
+        if (dot > 0.86) {
+          targetGlint = 1.0 + Math.min(0.6, (dot - 0.86) * 5.0);
+        }
+      }
+      this.eyeGlintLevel += (targetGlint - (this.eyeGlintLevel || 0.22)) * Math.min(1, dt * 10);
+      for (let gi = 0; gi < this.rig.eyeGlints.length; gi++) {
+        const gs = this.rig.eyeGlints[gi];
+        if (!gs || !gs.userData) continue;
+        const baseS = gs.userData.baseSize || 0.052;
+        gs.scale.setScalar(baseS * (0.75 + this.eyeGlintLevel * 0.85));
+      }
+    }
 
     // Lurker Predatory AI & Ambush Ballistic Pounces (Day 11)
     if (this.type === 'lurker') {
@@ -1088,36 +1117,40 @@ export class Zombie {
         r.armL.elbow.rotation.x = -0.45 + attackCurve * 0.35;
         r.armR.elbow.rotation.x = -0.45 + attackCurve * 0.35;
       } else {
-        r.armL.shoulder.rotation.x = armOut + armSwing - attackCurve * 1.25;
-        // Asymmetric hang on right arm
-        r.armR.shoulder.rotation.x = armOut * 0.78 - armSwing - attackCurve * 1.25;
-        r.armL.shoulder.rotation.z = 0.22 + attackCurve * 0.12;
-        r.armR.shoulder.rotation.z = -0.22 - attackCurve * 0.12;
-        r.armL.elbow.rotation.x = -0.48 + attackCurve * 0.38;
-        r.armR.elbow.rotation.x = -0.48 + attackCurve * 0.38;
+        // Broken-arm contrast: left reaches desperately while damaged right hangs/twitches unnaturally
+        const brokenR = this.deadArmSide === 1 && !isBrute && this.state !== 'attack';
+        r.armL.shoulder.rotation.x = armOut + armSwing - attackCurve * 1.32 + (this.twitch > 0.1 ? this.twitch * 0.28 : 0);
+        r.armR.shoulder.rotation.x = brokenR ? (-0.28 + Math.sin(ph * 0.9) * 0.08) : (armOut * 0.74 - armSwing - attackCurve * 1.28);
+        r.armL.shoulder.rotation.z = 0.2 + attackCurve * 0.14;
+        r.armR.shoulder.rotation.z = brokenR ? -0.06 : (-0.22 - attackCurve * 0.14);
+        r.armL.elbow.rotation.x = -0.44 + attackCurve * 0.4;
+        r.armR.elbow.rotation.x = brokenR ? -0.18 : (-0.52 + attackCurve * 0.4);
       }
     }
 
-    // 3. Torso / Hips: Realistic weight bob, side-to-side sway, and damage flinch
+    // 3. Torso / Hips: Heavy limping hitch, uneven wheeze, and damage flinch
     let hipBaseY = isLurker ? 0.38 : 0.9;
-    let bobAmp = (walking ? 0.05 : 0.012) * (isBrute ? 1.4 : isRunner ? 1.2 : 1.0);
-    r.hips.position.y = hipBaseY + Math.abs(Math.sin(ph)) * bobAmp
-      + Math.sin(ph) * (1 - this.limp) * 0.012;
+    let bobAmp = (walking ? 0.052 : 0.016) * (isBrute ? 1.4 : isRunner ? 1.2 : 1.0);
+    const hitch = walking ? Math.sin(ph * 2 + 0.6) * (1 - this.limp) * 0.032 : Math.sin(ph * 1.4) * 0.008;
+    r.hips.position.y = hipBaseY + Math.abs(Math.sin(ph)) * bobAmp + hitch;
 
     // Torso pitch & roll
-    let rollAmp = isBloater ? 0.16 : isBrute ? 0.09 : 0.05;
-    r.hips.rotation.x = lean + attackCurve * 0.2 + this.flinch * 0.22;
-    r.hips.rotation.z = Math.sin(ph) * rollAmp + (1 - this.limp) * 0.04;
-    r.hips.rotation.y = Math.sin(ph * 0.5) * (walking ? 0.08 : 0.02);
+    let rollAmp = isBloater ? 0.17 : isBrute ? 0.095 : 0.062;
+    r.hips.rotation.x = lean + attackCurve * 0.24 + this.flinch * 0.22;
+    r.hips.rotation.z = Math.sin(ph) * rollAmp + (1 - this.limp) * 0.065;
+    r.hips.rotation.y = Math.sin(ph * 0.5) * (walking ? 0.1 : 0.03);
 
-    // 4. Head & Jaw tracking
-    const headTrack = Math.max(-0.5, Math.min(0.5, -dist * 0.02));
-    r.neck.rotation.x = headTrack + Math.sin(ph * 0.5) * 0.06 - this.flinch * 0.4 + this.twitch * 0.25;
-    r.neck.rotation.z = Math.sin(ph * 0.4) * 0.08 + this.headTilt + this.twitch * 0.18;
-    r.neck.rotation.y = Math.sin(ph * 0.23) * 0.12 + this.twitch * 0.2;
+    // 4. Head & Jaw tracking with violent neck-snap spasms & chattering jaw tremors
+    const spasm = this.twitch > 0 ? Math.sin(this.twitch * 46) * this.twitch : 0;
+    const headTrack = Math.max(-0.5, Math.min(0.5, -dist * 0.018));
+    r.neck.rotation.x = headTrack + Math.sin(ph * 0.5) * 0.07 - this.flinch * 0.4 + spasm * 0.35;
+    r.neck.rotation.z = Math.sin(ph * 0.4) * 0.09 + this.headTilt + this.twitch * 0.52 * (this.twitchDir || 1);
+    r.neck.rotation.y = Math.sin(ph * 0.23) * 0.11 + spasm * 0.45 * (this.twitchDir || 1);
 
     if (r.jaw) {
-      r.jaw.rotation.x = 0.25 + Math.sin(ph * 0.8) * 0.12 + attackCurve * 0.45;
+      const chatter = this.twitch > 0.05 ? Math.abs(Math.sin(this.twitch * 62)) * 0.22 : 0;
+      const baseJaw = this.type === 'screamer' ? 0.58 : 0.28;
+      r.jaw.rotation.x = baseJaw + Math.sin(ph * 0.8) * 0.12 + attackCurve * 0.48 + chatter;
       r.jaw.position.y = 0.05;
     }
 
