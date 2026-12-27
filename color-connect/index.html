@@ -137,7 +137,7 @@
 
     .board-frame {
       position: relative;
-      width: min(92vw, calc(100dvh - 195px), 470px);
+      width: min(92vw, calc(100dvh - 155px), 500px);
       aspect-ratio: 1 / 1;
       background: #070913;
       border-radius: 16px;
@@ -197,8 +197,7 @@
 
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
-      .board-frame { width: min(94vw, calc(100dvh - 205px), 420px); padding: 6px; }
-      .guide-banner { font-size: 11px; }
+      .board-frame { width: min(94vw, calc(100dvh - 165px), 440px); padding: 6px; }
     }
   </style>
 </head>
@@ -215,24 +214,17 @@
   <main>
     <div class="title-row">
       <h1>COLOR CONNECT</h1>
-      <span class="tutorial-badge" id="tutBadge">TUTORIAL</span>
     </div>
 
     <div class="hud-bar">
       <span class="pill accent" id="lvlPill">LVL <b id="lvlVal">1</b></span>
+      <span class="pill">COMPLETED <b id="doneVal">0/4</b></span>
       <span class="pill" id="timerPill">TIME <b id="timerVal">01:00</b></span>
-      <span class="pill" id="statusPill">CONNECT MATCHING DOTS</span>
     </div>
 
     <div class="board-frame" id="boardFrame">
       <svg id="boardSvg" viewBox="0 0 600 600" aria-label="Color Connect Puzzle Board"></svg>
     </div>
-
-    <div class="guide-banner" id="guideBanner">
-      Drag from any glowing dot to its matching color and fill every tile without crossing pipes.
-    </div>
-
-    <div class="lvl-strip" id="lvlStrip" aria-label="Level Selector"></div>
   </main>
 
 <script>
@@ -376,12 +368,9 @@
 
   const svg = document.getElementById('boardSvg');
   const lvlPill = document.getElementById('lvlPill');
+  const doneVal = document.getElementById('doneVal');
   const timerPill = document.getElementById('timerPill');
   const timerVal = document.getElementById('timerVal');
-  const statusPill = document.getElementById('statusPill');
-  const tutBadge = document.getElementById('tutBadge');
-  const guideBanner = document.getElementById('guideBanner');
-  const lvlStrip = document.getElementById('lvlStrip');
 
   function sameCell(a, b) { return a && b && a[0] === b[0] && a[1] === b[1]; }
 
@@ -489,37 +478,11 @@
     if (window.ValixisShell) ValixisShell.hideResult();
 
     lvlPill.innerHTML = puzzle.tutorial ? '<b>TUTORIAL</b>' : `LVL <b id="lvlVal">${level}</b>`;
-    tutBadge.classList.toggle('show', !!puzzle.tutorial);
-    guideBanner.innerHTML = puzzle.tutorial
-      ? '<strong>TUTORIAL:</strong> Drag from the glowing <strong>Red</strong> dot along the dashed guide to its matching dot, then connect Cyan &amp; Green to fill all tiles!'
-      : `<strong>LEVEL ${level} (${puzzle.n}×${puzzle.n}):</strong> Connect all ${puzzle.k} color pairs and fill every tile before time runs out.`;
 
-    renderLevelStrip();
     updateHud();
     renderBoard();
     startTimer();
     if (window.gtag) gtag('event', 'color_connect_start', { level, grid: puzzle.n });
-  }
-
-  function renderLevelStrip() {
-    const maxShow = Math.max(11, level);
-    lvlStrip.innerHTML = '';
-
-    const tut = document.createElement('button');
-    tut.className = 'lvl-btn' + (level === 0 ? ' active' : '') + (clearedLevels.has(0) ? ' done' : '');
-    tut.textContent = 'TUTORIAL';
-    tut.title = 'Interactive 4×4 Tutorial';
-    tut.onclick = () => loadLevel(0);
-    lvlStrip.appendChild(tut);
-
-    for (let i = 1; i <= maxShow; i++) {
-      const b = document.createElement('button');
-      b.className = 'lvl-btn' + (i === level ? ' active' : '') + (clearedLevels.has(i) ? ' done' : '');
-      b.textContent = String(i);
-      b.title = `Level ${i}`;
-      b.onclick = () => loadLevel(i);
-      lvlStrip.appendChild(b);
-    }
   }
 
   function updateHud() {
@@ -527,18 +490,7 @@
     for (let i = 0; i < puzzle.k; i++) {
       if (isPairComplete(i)) doneCount++;
     }
-    const pct = calcFilledPct();
-
-    statusPill.className = 'pill';
-    if (doneCount === puzzle.k && pct === 100) {
-      statusPill.classList.add('good');
-      statusPill.textContent = 'BOARD COMPLETE!';
-    } else if (doneCount === puzzle.k && pct < 100) {
-      statusPill.classList.add('warn');
-      statusPill.textContent = 'FILL EVERY EMPTY TILE!';
-    } else {
-      statusPill.textContent = puzzle.tutorial ? 'FOLLOW THE GUIDE' : 'CONNECT MATCHING DOTS';
-    }
+    doneVal.textContent = `${doneCount}/${puzzle.k}`;
   }
 
   function renderBoard() {
@@ -638,7 +590,6 @@
     draggingColor = -1;
     clearedLevels.add(level);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...clearedLevels])); } catch (e) {}
-    renderLevelStrip();
     if (window.ValixisAudio) ValixisAudio.play('win');
 
     const nextSpec = buildPuzzle(level + 1);
