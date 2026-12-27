@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1022"/>
+      <stop offset="100%" stop-color="#171230"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="url(#bg)" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="3"/>
+  <g stroke="#ffffff" stroke-opacity="0.12" stroke-width="1.5">
+    <line x1="20" y1="44" x2="108" y2="44"/>
+    <line x1="20" y1="64" x2="108" y2="64"/>
+    <line x1="20" y1="84" x2="108" y2="84"/>
+    <line x1="44" y1="20" x2="44" y2="108"/>
+    <line x1="64" y1="20" x2="64" y2="108"/>
+    <line x1="84" y1="20" x2="84" y2="108"/>
+  </g>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="9" filter="url(#glow)">
+    <path d="M54 30 H30 V98 H34" stroke="#ff2e55"/>
+    <path d="M74 30 H98 V54 H74 V74" stroke="#00d2ff"/>
+    <path d="M54 54 V74 H74 V98 H98" stroke="#facc15"/>
+    <path d="M54 98 H74" stroke="#22ff66"/>
+  </g>
+  <g filter="url(#glow)">
+    <circle cx="54" cy="30" r="8" fill="#ff2e55"/>
+    <circle cx="34" cy="98" r="8" fill="#ff2e55"/>
+    <circle cx="74" cy="30" r="8" fill="#00d2ff"/>
+    <circle cx="74" cy="74" r="8" fill="#00d2ff"/>
+    <circle cx="54" cy="54" r="8" fill="#facc15"/>
+    <circle cx="98" cy="98" r="8" fill="#facc15"/>
+    <circle cx="54" cy="98" r="7.5" fill="#22ff66"/>
+    <circle cx="74" cy="98" r="7.5" fill="#22ff66"/>
+  </g>
+</svg>

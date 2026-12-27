@@ -57,7 +57,7 @@
     'valixis-sudoku': 'puzzle', 'tile-merge': 'puzzle', 'word-quest': 'puzzle',
     'disc-spire': 'puzzle', 'peg-solitaire': 'puzzle', 'hex-slide': 'puzzle',
     'signal-toggle': 'puzzle', 'memory-vault': 'chill', 'simon-echo': 'arcade',
-    'color-flood': 'chill'
+    'color-connect': 'puzzle', 'color-flood': 'chill'
   };
 
   function ensureCtx() {

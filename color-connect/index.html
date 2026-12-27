@@ -1,0 +1,711 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6059224677913709" crossorigin="anonymous"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#090914">
+  <title>Color Connect — Flow Path Puzzle | VALIXIS Games</title>
+  <meta name="description" content="Play Color Connect free in your browser. Start with the 4×4 tutorial and advance through expanding grid sizes by connecting matching glowing dots without crossing paths.">
+  <link rel="canonical" href="https://games.valixis.tech/color-connect/">
+  <link rel="icon" href="../favicon-32x32.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VALIXIS Games">
+  <meta property="og:title" content="Color Connect — Progressive Flow Puzzle">
+  <meta property="og:url" content="https://games.valixis.tech/color-connect/">
+  <meta property="og:image" content="https://games.valixis.tech/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"VideoGame","name":"Color Connect","url":"https://games.valixis.tech/color-connect/","genre":["Puzzle","Logic"],"gamePlatform":["Web Browser","Desktop","Mobile"],"applicationCategory":"Game","author":{"@type":"Organization","name":"VALIXIS Games","url":"https://games.valixis.tech/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-9SGCBYSRYB"></script>
+  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-9SGCBYSRYB');gtag('config','GTM-KTXSRLWK');</script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100dvh;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #121631 0%, #090b18 65%, #05060e 100%);
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 16px;
+      height: 50px;
+      background: rgba(11, 14, 28, 0.94);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font: 900 13px/1 ui-monospace, Consolas, monospace;
+      letter-spacing: 1.5px;
+      color: #38bdf8;
+    }
+    .brand a {
+      color: #cbd5e1;
+      text-decoration: none;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+    }
+    .brand a:hover { border-color: #38bdf8; color: #fff; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .chip {
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font: 700 11px/1 ui-monospace, monospace;
+      transition: border-color .15s, background .15s;
+    }
+    .chip:hover { border-color: #38bdf8; background: rgba(56, 189, 248, 0.14); }
+    .chip.hint-btn { border-color: rgba(250, 204, 21, 0.45); color: #fde047; }
+    .chip.hint-btn:hover { background: rgba(250, 204, 21, 0.16); }
+
+    main {
+      max-width: 760px;
+      height: calc(100dvh - 50px);
+      margin: 0 auto;
+      padding: 8px 14px 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .title-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      font-size: clamp(19px, 3vw, 25px);
+      font-weight: 900;
+      letter-spacing: 2px;
+      background: linear-gradient(90deg, #ff2e55, #facc15, #22ff66, #00d2ff, #a855f7);
+      -webkit-background-clip: text;
+      color: transparent;
+    }
+    .tutorial-badge {
+      font: 800 10px/1 ui-monospace, Consolas, monospace;
+      letter-spacing: 1px;
+      padding: 5px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      color: #7dd3fc;
+      display: none;
+    }
+    .tutorial-badge.show { display: inline-flex; align-items: center; gap: 5px; }
+
+    .hud-bar {
+      display: flex;
+      gap: 8px;
+      justify-content: center;
+      flex-wrap: wrap;
+      align-items: center;
+      font: 800 11px/1 ui-monospace, Consolas, monospace;
+    }
+    .pill {
+      padding: 6px 11px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      color: #cbd5e1;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .pill b { color: #f8fafc; }
+    .pill.accent b { color: #38bdf8; }
+    .pill.good { border-color: rgba(34, 255, 102, 0.45); color: #86efac; }
+    .pill.warn { border-color: rgba(250, 204, 21, 0.55); color: #fde047; }
+
+    .board-frame {
+      position: relative;
+      width: min(92vw, calc(100dvh - 195px), 470px);
+      aspect-ratio: 1 / 1;
+      background: #070913;
+      border-radius: 16px;
+      border: 2px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 18px 46px rgba(0, 0, 0, 0.65), inset 0 0 28px rgba(56, 189, 248, 0.07);
+      padding: 8px;
+      touch-action: none;
+    }
+    #boardSvg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: pointer;
+    }
+
+    .guide-banner {
+      font-size: 12px;
+      color: #94a3b8;
+      text-align: center;
+      min-height: 18px;
+      line-height: 1.35;
+      max-width: 520px;
+    }
+    .guide-banner strong { color: #7dd3fc; }
+
+    .lvl-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .lvl-btn {
+      cursor: pointer;
+      min-width: 28px;
+      height: 26px;
+      padding: 0 7px;
+      border-radius: 7px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #94a3b8;
+      font: 800 10px/1 ui-monospace, monospace;
+      transition: all .15s;
+    }
+    .lvl-btn:hover { border-color: #38bdf8; color: #fff; }
+    .lvl-btn.active {
+      background: rgba(56, 189, 248, 0.22);
+      border-color: #38bdf8;
+      color: #fff;
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+    .lvl-btn.done {
+      border-color: rgba(74, 222, 128, 0.5);
+      color: #86efac;
+    }
+
+    @media (max-width: 600px) {
+      .topbar { padding: 8px 10px; }
+      .board-frame { width: min(94vw, calc(100dvh - 205px), 420px); padding: 6px; }
+      .guide-banner { font-size: 11px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><a href="../">← ARCADE</a><span>COLOR CONNECT</span></div>
+    <div class="top-actions">
+      <button class="chip hint-btn" id="hintBtn">HINT</button>
+      <button class="chip" id="resetBtn">RESTART</button>
+    </div>
+  </div>
+
+  <main>
+    <div class="title-row">
+      <h1>COLOR CONNECT</h1>
+      <span class="tutorial-badge" id="tutBadge">TUTORIAL</span>
+    </div>
+
+    <div class="hud-bar">
+      <span class="pill accent">LVL <b id="lvlVal">1</b></span>
+      <span class="pill">GRID <b id="gridVal">4×4</b></span>
+      <span class="pill">FLOWS <b id="flowsVal">0/3</b></span>
+      <span class="pill">PIPE <b id="pipeVal">0%</b></span>
+      <span class="pill" id="statusPill">CONNECT MATCHING DOTS</span>
+    </div>
+
+    <div class="board-frame" id="boardFrame">
+      <svg id="boardSvg" viewBox="0 0 600 600" aria-label="Color Connect Puzzle Board"></svg>
+    </div>
+
+    <div class="guide-banner" id="guideBanner">
+      Drag from any glowing dot to its matching color and fill every tile without crossing pipes.
+    </div>
+
+    <div class="lvl-strip" id="lvlStrip" aria-label="Level Selector"></div>
+  </main>
+
+<script>
+(() => {
+  const PALETTE = [
+    '#ff2e55', // Vivid Red
+    '#00d2ff', // Electric Cyan
+    '#22ff66', // Neon Green
+    '#facc15', // Bright Yellow
+    '#a855f7', // Vivid Purple
+    '#ff2ea6', // Hot Pink
+    '#fb923c', // Tangerine Orange
+    '#3b82f6', // Cobalt Blue
+    '#2dd4bf'  // Mint Teal
+  ];
+
+  // Level 1 is a handcrafted 4x4 tutorial; Levels 2+ scale board size & flow count deterministically
+  const LEVEL_SPECS = [
+    { n: 4, k: 3, tutorial: true },
+    { n: 5, k: 4, seed: 203 },
+    { n: 5, k: 5, seed: 305 },
+    { n: 6, k: 5, seed: 407 },
+    { n: 6, k: 6, seed: 509 },
+    { n: 7, k: 6, seed: 611 },
+    { n: 7, k: 7, seed: 713 },
+    { n: 8, k: 7, seed: 815 },
+    { n: 8, k: 8, seed: 917 },
+    { n: 9, k: 8, seed: 1019 },
+    { n: 9, k: 9, seed: 1121 }
+  ];
+
+  const TUTORIAL_SOLUTION = [
+    [[0,0],[0,1],[0,2],[0,3],[1,3]],
+    [[1,0],[1,1],[1,2],[2,2],[2,3],[3,3]],
+    [[2,1],[2,0],[3,0],[3,1],[3,2]]
+  ];
+
+  function mulberry32(a) {
+    return function () {
+      let t = a += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeHamiltonian(N, rng) {
+    const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+    for (let attempt = 0; attempt < 250; attempt++) {
+      const vis = Array.from({ length: N }, () => Array(N).fill(false));
+      const path = [];
+      let r = Math.floor(rng() * N), c = Math.floor(rng() * N);
+      vis[r][c] = true;
+      path.push([r, c]);
+      while (path.length < N * N) {
+        const nbs = [];
+        for (const [dr, dc] of dirs) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < N && nc >= 0 && nc < N && !vis[nr][nc]) {
+            let deg = 0;
+            for (const [dr2, dc2] of dirs) {
+              const r2 = nr + dr2, c2 = nc + dc2;
+              if (r2 >= 0 && r2 < N && c2 >= 0 && c2 < N && !vis[r2][c2]) deg++;
+            }
+            nbs.push({ nr, nc, deg, tie: rng() });
+          }
+        }
+        if (!nbs.length) break;
+        nbs.sort((a, b) => a.deg - b.deg || a.tie - b.tie);
+        r = nbs[0].nr; c = nbs[0].nc;
+        vis[r][c] = true;
+        path.push([r, c]);
+      }
+      if (path.length === N * N) return path;
+    }
+    return null;
+  }
+
+  function buildPuzzle(lvl) {
+    if (lvl === 1) {
+      return {
+        n: 4,
+        k: 3,
+        tutorial: true,
+        solution: TUTORIAL_SOLUTION,
+        pairs: TUTORIAL_SOLUTION.map(p => [p[0], p[p.length - 1]])
+      };
+    }
+    const spec = lvl <= LEVEL_SPECS.length
+      ? LEVEL_SPECS[lvl - 1]
+      : { n: 9, k: 9, seed: 1121 + (lvl - LEVEL_SPECS.length) * 137 };
+    const { n: N, k: K, seed } = spec;
+    const rng = mulberry32(seed);
+    for (let tries = 0; tries < 100; tries++) {
+      const ham = makeHamiltonian(N, rng);
+      if (!ham) continue;
+      let rem = N * N - K * 3;
+      const lens = Array(K).fill(3);
+      while (rem > 0) {
+        const idx = Math.floor(rng() * K);
+        const add = Math.min(rem, 1 + Math.floor(rng() * 3));
+        lens[idx] += add;
+        rem -= add;
+      }
+      const solution = [];
+      let off = 0;
+      for (let i = 0; i < K; i++) {
+        solution.push(ham.slice(off, off + lens[i]));
+        off += lens[i];
+      }
+      return {
+        n: N,
+        k: K,
+        tutorial: false,
+        solution,
+        pairs: solution.map(p => [p[0], p[p.length - 1]])
+      };
+    }
+    throw new Error('Could not build puzzle for level ' + lvl);
+  }
+
+  const STORAGE_KEY = 'valixis_color_connect_cleared';
+  let clearedLevels = new Set();
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (Array.isArray(saved)) clearedLevels = new Set(saved);
+  } catch (e) {}
+
+  let level = 1;
+  let puzzle = null;
+  let paths = []; // paths[colorIdx] = [[r,c], ...]
+  let draggingColor = -1;
+  let moves = 0;
+  let won = false;
+  let hintColor = -1;
+  let hintTimer = null;
+
+  const svg = document.getElementById('boardSvg');
+  const lvlVal = document.getElementById('lvlVal');
+  const gridVal = document.getElementById('gridVal');
+  const flowsVal = document.getElementById('flowsVal');
+  const pipeVal = document.getElementById('pipeVal');
+  const statusPill = document.getElementById('statusPill');
+  const tutBadge = document.getElementById('tutBadge');
+  const guideBanner = document.getElementById('guideBanner');
+  const lvlStrip = document.getElementById('lvlStrip');
+
+  function sameCell(a, b) { return a && b && a[0] === b[0] && a[1] === b[1]; }
+
+  function endpointColorAt(r, c) {
+    for (let i = 0; i < puzzle.pairs.length; i++) {
+      const [p1, p2] = puzzle.pairs[i];
+      if ((p1[0] === r && p1[1] === c) || (p2[0] === r && p2[1] === c)) return i;
+    }
+    return -1;
+  }
+
+  function isPairComplete(colorIdx) {
+    const p = paths[colorIdx];
+    if (!p || p.length < 2) return false;
+    const [e1, e2] = puzzle.pairs[colorIdx];
+    const start = p[0], end = p[p.length - 1];
+    return (sameCell(start, e1) && sameCell(end, e2)) || (sameCell(start, e2) && sameCell(end, e1));
+  }
+
+  function ownerAt(r, c) {
+    for (let i = 0; i < paths.length; i++) {
+      const idx = paths[i].findIndex(pt => pt[0] === r && pt[1] === c);
+      if (idx !== -1) return { color: i, index: idx };
+    }
+    return null;
+  }
+
+  function calcFilledPct() {
+    const used = new Set();
+    for (const p of paths) {
+      for (const [r, c] of p) used.add(`${r},${c}`);
+    }
+    return Math.round((used.size / (puzzle.n * puzzle.n)) * 100);
+  }
+
+  function loadLevel(lvl) {
+    level = Math.max(1, lvl);
+    puzzle = buildPuzzle(level);
+    paths = Array.from({ length: puzzle.k }, () => []);
+    draggingColor = -1;
+    moves = 0;
+    won = false;
+    hintColor = -1;
+    if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
+    if (window.ValixisShell) ValixisShell.hideResult();
+
+    lvlVal.textContent = level;
+    gridVal.textContent = `${puzzle.n}×${puzzle.n}`;
+    tutBadge.classList.toggle('show', !!puzzle.tutorial);
+    guideBanner.innerHTML = puzzle.tutorial
+      ? '<strong>TUTORIAL:</strong> Drag from the glowing <strong>Red</strong> dot along the dashed guide to its matching dot, then connect Cyan &amp; Green to fill all 16 tiles!'
+      : `<strong>LEVEL ${level} (${puzzle.n}×${puzzle.n}):</strong> Connect all ${puzzle.k} color pairs and fill 100% of the board.`;
+
+    renderLevelStrip();
+    updateHud();
+    renderBoard();
+    if (window.gtag) gtag('event', 'color_connect_start', { level, grid: puzzle.n });
+  }
+
+  function renderLevelStrip() {
+    const maxShow = Math.max(11, level);
+    lvlStrip.innerHTML = '';
+    for (let i = 1; i <= maxShow; i++) {
+      const b = document.createElement('button');
+      b.className = 'lvl-btn' + (i === level ? ' active' : '') + (clearedLevels.has(i) ? ' done' : '');
+      b.textContent = i === 1 ? '1·TUT' : String(i);
+      b.title = i === 1 ? 'Level 1 (4×4 Tutorial)' : `Level ${i}`;
+      b.onclick = () => loadLevel(i);
+      lvlStrip.appendChild(b);
+    }
+  }
+
+  function updateHud() {
+    let doneCount = 0;
+    for (let i = 0; i < puzzle.k; i++) {
+      if (isPairComplete(i)) doneCount++;
+    }
+    const pct = calcFilledPct();
+    flowsVal.textContent = `${doneCount}/${puzzle.k}`;
+    pipeVal.textContent = `${pct}%`;
+
+    statusPill.className = 'pill';
+    if (doneCount === puzzle.k && pct === 100) {
+      statusPill.classList.add('good');
+      statusPill.textContent = 'BOARD COMPLETE!';
+    } else if (doneCount === puzzle.k && pct < 100) {
+      statusPill.classList.add('warn');
+      statusPill.textContent = 'FILL EVERY EMPTY TILE!';
+    } else {
+      statusPill.textContent = puzzle.tutorial ? 'FOLLOW THE GUIDE' : 'CONNECT MATCHING DOTS';
+    }
+  }
+
+  function renderBoard() {
+    const N = puzzle.n;
+    const size = 600;
+    const cell = size / N;
+    const parts = [];
+
+    parts.push(`<defs>
+      <filter id="ccGlow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="4" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>`);
+
+    // Subtle cell fills under active paths
+    const cellColor = Array.from({ length: N }, () => Array(N).fill(-1));
+    for (let i = 0; i < paths.length; i++) {
+      for (const [r, c] of paths[i]) cellColor[r][c] = i;
+    }
+    for (let r = 0; r < N; r++) {
+      for (let c = 0; c < N; c++) {
+        const ci = cellColor[r][c];
+        if (ci !== -1) {
+          parts.push(`<rect x="${c * cell}" y="${r * cell}" width="${cell}" height="${cell}" fill="${PALETTE[ci]}" fill-opacity="0.14"/>`);
+        }
+      }
+    }
+
+    // Crisp grid lines
+    for (let i = 0; i <= N; i++) {
+      const p = i * cell;
+      const stroke = (i === 0 || i === N) ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.12)';
+      parts.push(`<line x1="${p}" y1="0" x2="${p}" y2="${size}" stroke="${stroke}" stroke-width="1.5"/>`);
+      parts.push(`<line x1="0" y1="${p}" x2="${size}" y2="${p}" stroke="${stroke}" stroke-width="1.5"/>`);
+    }
+
+    // Tutorial dashed guide for Red (index 0) until connected, or active Hint path
+    const guideIdx = hintColor !== -1 ? hintColor : (puzzle.tutorial && !isPairComplete(0) ? 0 : -1);
+    if (guideIdx !== -1 && puzzle.solution[guideIdx]) {
+      const pts = puzzle.solution[guideIdx].map(([r, c]) => `${(c + 0.5) * cell},${(r + 0.5) * cell}`).join(' ');
+      parts.push(`<polyline points="${pts}" fill="none" stroke="${PALETTE[guideIdx]}" stroke-opacity="0.5" stroke-width="${cell * 0.22}" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="10 10"/>`);
+    }
+
+    // Draw pipes
+    const pipeW = Math.max(12, cell * 0.34);
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i];
+      if (p.length < 2) continue;
+      const pts = p.map(([r, c]) => `${(c + 0.5) * cell},${(r + 0.5) * cell}`).join(' ');
+      parts.push(`<polyline points="${pts}" fill="none" stroke="${PALETTE[i]}" stroke-width="${pipeW}" stroke-linecap="round" stroke-linejoin="round" filter="url(#ccGlow)"/>`);
+    }
+
+    // Draw endpoints
+    const dotR = Math.max(11, cell * 0.31);
+    for (let i = 0; i < puzzle.pairs.length; i++) {
+      const col = PALETTE[i];
+      const complete = isPairComplete(i);
+      for (const [r, c] of puzzle.pairs[i]) {
+        const cx = (c + 0.5) * cell;
+        const cy = (r + 0.5) * cell;
+        if (puzzle.tutorial && i === 0 && !complete) {
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${dotR * 1.28}" fill="none" stroke="${col}" stroke-width="2.5" stroke-opacity="0.65" stroke-dasharray="5 5"/>`);
+        }
+        parts.push(`<circle cx="${cx}" cy="${cy}" r="${dotR}" fill="${col}" filter="url(#ccGlow)"/>`);
+        parts.push(`<circle cx="${cx - dotR * 0.25}" cy="${cy - dotR * 0.25}" r="${dotR * 0.24}" fill="#ffffff" fill-opacity="0.45"/>`);
+        if (complete) {
+          parts.push(`<circle cx="${cx}" cy="${cy}" r="${dotR * 0.42}" fill="#ffffff" fill-opacity="0.85"/>`);
+        }
+      }
+    }
+
+    svg.innerHTML = parts.join('');
+  }
+
+  function cellFromEvent(ev) {
+    const rect = svg.getBoundingClientRect();
+    const clientX = ev.touches ? ev.touches[0].clientX : ev.clientX;
+    const clientY = ev.touches ? ev.touches[0].clientY : ev.clientY;
+    const x = ((clientX - rect.left) / rect.width) * puzzle.n;
+    const y = ((clientY - rect.top) / rect.height) * puzzle.n;
+    const c = Math.floor(x);
+    const r = Math.floor(y);
+    if (r < 0 || r >= puzzle.n || c < 0 || c >= puzzle.n) return null;
+    return [r, c];
+  }
+
+  function checkWin() {
+    if (won) return;
+    for (let i = 0; i < puzzle.k; i++) {
+      if (!isPairComplete(i)) return;
+    }
+    if (calcFilledPct() < 100) return;
+
+    won = true;
+    draggingColor = -1;
+    clearedLevels.add(level);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...clearedLevels])); } catch (e) {}
+    renderLevelStrip();
+    if (window.ValixisAudio) ValixisAudio.play('win');
+
+    const nextSpec = buildPuzzle(level + 1);
+    if (window.ValixisShell) {
+      ValixisShell.showResult({
+        won: true,
+        title: `LEVEL ${level} COMPLETE!`,
+        subtitle: `All ${puzzle.k} flows connected across the ${puzzle.n}×${puzzle.n} grid! Next: Level ${level + 1} (${nextSpec.n}×${nextSpec.n}, ${nextSpec.k} colors).`,
+        stats: [
+          { label: 'LEVEL', value: level },
+          { label: 'BOARD', value: `${puzzle.n}×${puzzle.n}` },
+          { label: 'MOVES', value: moves }
+        ],
+        primaryLabel: 'NEXT LEVEL →',
+        onPrimary: () => loadLevel(level + 1),
+        secondaryLabel: 'EXIT',
+        onSecondary: () => { window.location.href = '../'; }
+      });
+    }
+  }
+
+  function startDrag(ev) {
+    if (won) return;
+    const cell = cellFromEvent(ev);
+    if (!cell) return;
+    const [r, c] = cell;
+
+    const epColor = endpointColorAt(r, c);
+    if (epColor !== -1) {
+      draggingColor = epColor;
+      paths[epColor] = [[r, c]];
+      moves++;
+      if (window.ValixisAudio) ValixisAudio.play('click');
+      updateHud();
+      renderBoard();
+      return;
+    }
+
+    const own = ownerAt(r, c);
+    if (own) {
+      draggingColor = own.color;
+      paths[own.color] = paths[own.color].slice(0, own.index + 1);
+      if (window.ValixisAudio) ValixisAudio.play('click');
+      updateHud();
+      renderBoard();
+    }
+  }
+
+  function moveDrag(ev) {
+    if (draggingColor === -1 || won) return;
+    const cell = cellFromEvent(ev);
+    if (!cell) return;
+    const [r, c] = cell;
+    const curPath = paths[draggingColor];
+    if (!curPath.length) return;
+
+    const last = curPath[curPath.length - 1];
+    if (sameCell(last, cell)) return;
+
+    // Backtrack along own path
+    const selfIdx = curPath.findIndex(pt => pt[0] === r && pt[1] === c);
+    if (selfIdx !== -1) {
+      paths[draggingColor] = curPath.slice(0, selfIdx + 1);
+      updateHud();
+      renderBoard();
+      return;
+    }
+
+    // Must be orthogonal step from tip
+    if (Math.abs(last[0] - r) + Math.abs(last[1] - c) !== 1) return;
+
+    // Cannot continue past a completed pair endpoint
+    if (isPairComplete(draggingColor)) return;
+
+    // Block stepping onto another color's endpoint dot
+    const ep = endpointColorAt(r, c);
+    if (ep !== -1 && ep !== draggingColor) return;
+
+    // Cut another color's pipe if crossed
+    const other = ownerAt(r, c);
+    if (other && other.color !== draggingColor) {
+      paths[other.color] = paths[other.color].slice(0, other.index);
+      if (paths[other.color].length === 1) paths[other.color] = [];
+    }
+
+    curPath.push([r, c]);
+    if (ep === draggingColor && window.ValixisAudio) {
+      ValixisAudio.play('score');
+    }
+    updateHud();
+    renderBoard();
+    checkWin();
+  }
+
+  function endDrag() {
+    if (draggingColor !== -1) {
+      if (paths[draggingColor].length <= 1) paths[draggingColor] = [];
+      draggingColor = -1;
+      updateHud();
+      renderBoard();
+      checkWin();
+    }
+  }
+
+  svg.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    svg.setPointerCapture(e.pointerId);
+    startDrag(e);
+  });
+  svg.addEventListener('pointermove', (e) => {
+    if (draggingColor !== -1) {
+      e.preventDefault();
+      moveDrag(e);
+    }
+  });
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+
+  document.getElementById('resetBtn').onclick = () => loadLevel(level);
+  document.getElementById('hintBtn').onclick = () => {
+    if (won) return;
+    let target = -1;
+    for (let i = 0; i < puzzle.k; i++) {
+      if (!isPairComplete(i)) { target = i; break; }
+    }
+    if (target === -1) target = 0;
+    hintColor = target;
+    renderBoard();
+    if (hintTimer) clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { hintColor = -1; renderBoard(); }, 2500);
+  };
+
+  loadLevel(1);
+})();
+</script>
+<script src="../assets/js/valixis-arcade-shell.js"></script>
+<script>if(window.ValixisShell)ValixisShell.init({gameId:'color-connect',title:'Color Connect',about:'Connect matching glowing dots with pipes and fill the entire grid without crossing paths.',rules:['Level 1 starts with a 4×4 tutorial — follow the dashed guide to learn how pipes connect.','Drag from any colored dot to its matching pair orthogonally (no diagonals).','All pairs must be connected and 100% of tiles filled to advance to larger boards!'],controls:'Click and drag (or touch and slide) from a dot to its matching dot. Tap HINT to preview a path.',tips:'If all pairs are connected but the board is not 100% full, route one pipe around the empty tiles.'});</script>
+</body>
+</html>
