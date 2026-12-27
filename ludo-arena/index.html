@@ -126,11 +126,9 @@
       const a0 = (arm * 60 - 90) * Math.PI / 180;
       const a1 = ((arm + 1) * 60 - 90) * Math.PI / 180;
       for (let s = 0; s < 12; s++) {
-        // Outer star loop: 6 steps outward/along arm, 6 steps to next arm
         const t = s / 12;
         const ang = a0 + (a1 - a0) * t;
-        const wave = Math.sin(t * Math.PI) * 58;
-        const rad = 205 + wave;
+        const rad = 192 + Math.abs(Math.cos(t * Math.PI)) * 22;
         track.push([cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad]);
       }
     }
@@ -142,15 +140,15 @@
       const ang = (arm * 60 - 90) * Math.PI / 180;
       const h = [];
       for (let k = 1; k <= 6; k++) {
-        const r = 185 - k * 24;
+        const r = 178 - k * 22;
         h.push([cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]);
       }
       homes.push(h);
       const yang = (arm * 60 - 60) * Math.PI / 180;
-      const ycx = cx + Math.cos(yang) * 242, ycy = cy + Math.sin(yang) * 242;
+      const ycx = cx + Math.cos(yang) * 252, ycy = cy + Math.sin(yang) * 252;
       yards.push([
-        [ycx - 14, ycy - 14], [ycx + 14, ycy - 14],
-        [ycx - 14, ycy + 14], [ycx + 14, ycy + 14]
+        [ycx - 13, ycy - 13], [ycx + 13, ycy - 13],
+        [ycx - 13, ycy + 13], [ycx + 13, ycy + 13]
       ]);
     }
     return { track, safe, starts, homes, yards };
@@ -296,8 +294,8 @@
           ns.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="${PALETTE[arm].hex}" fill-opacity="0.88" stroke="#0f172a" stroke-width="1.5"/>`);
         });
         const yang = (arm * 60 - 60) * Math.PI / 180;
-        const ycx = 300 + Math.cos(yang) * 242, ycy = 300 + Math.sin(yang) * 242;
-        ns.push(`<circle cx="${ycx.toFixed(1)}" cy="${ycy.toFixed(1)}" r="36" fill="${PALETTE[arm].hex}" fill-opacity="0.22" stroke="${PALETTE[arm].hex}" stroke-width="2.5"/>`);
+        const ycx = 300 + Math.cos(yang) * 252, ycy = 300 + Math.sin(yang) * 252;
+        ns.push(`<circle cx="${ycx.toFixed(1)}" cy="${ycy.toFixed(1)}" r="32" fill="${PALETTE[arm].hex}" fill-opacity="0.22" stroke="${PALETTE[arm].hex}" stroke-width="2.5"/>`);
         GEO6.yards[arm].forEach(([x, y]) => {
           ns.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10.5" fill="${PALETTE[arm].dark}" stroke="${PALETTE[arm].light}" stroke-width="2"/>`);
         });
@@ -365,7 +363,7 @@
     const canRoll = !over && !busy && rolled === null && !me.isAI;
     const pad = document.getElementById('dicePad');
     pad.classList.toggle('disabled', !canRoll);
-    document.getElementById('diceHint').textContent = me.isAI ? `${me.name} ROLLING...` : (rolled !== null ? `ROLLED ${rolled} — TAP COIN` : 'TAP DIE TO ROLL');
+    document.getElementById('diceHint').textContent = me.isAI ? `${me.name} ROLLING...` : (busy ? 'MOVING...' : (rolled !== null ? `ROLLED ${rolled} — TAP COIN` : 'TAP DIE TO ROLL'));
 
     document.getElementById('playersList').innerHTML = players.map((p, i) => {
       const done = p.coins.filter((s) => s === gStep).length;
@@ -393,6 +391,7 @@
     const valid = [0, 1, 2, 3].filter((ci) => canMove(p, ci, rolled));
     if (!valid.length) {
       document.getElementById('msg').textContent = `${p.name} rolled ${rolled} — no valid moves.`;
+      rolled = null;
       render();
       await wait(750);
       nextTurn();
