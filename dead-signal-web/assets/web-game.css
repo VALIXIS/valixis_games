@@ -565,6 +565,47 @@ body:not(.touch-mode) .tutorial-card { top: 184px; }
 #backupCodeArea { width: 100%; min-height: 92px; border-radius: 8px; background: rgba(0, 0, 0, 0.55); border: 1px solid rgba(255, 255, 255, 0.16); color: #e7f4e8; padding: 9px; font: 600 10px/1.35 var(--mono); resize: none; }
 #shareCardCanvas { width: 100%; max-width: 580px; height: auto; border-radius: 10px; border: 1px solid rgba(157, 255, 77, 0.35); }
 
+/* ---------- Close-Kill Lens Blood & Adrenaline Combo Flow Bar ---------- */
+#lensBlood {
+  position: fixed;
+  inset: 0;
+  z-index: 23;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at 6% 18%, rgba(118, 6, 12, 0.62) 0%, transparent 19%),
+    radial-gradient(ellipse at 92% 76%, rgba(102, 4, 10, 0.58) 0%, transparent 21%),
+    radial-gradient(ellipse at 86% 12%, rgba(92, 6, 12, 0.42) 0%, transparent 14%),
+    radial-gradient(ellipse at 14% 88%, rgba(124, 8, 14, 0.52) 0%, transparent 16%);
+  transition: opacity 0.14s ease-out;
+}
+#lensBlood.show { opacity: 1; }
+
+#comboHud {
+  position: fixed;
+  left: 50%;
+  top: 78px;
+  transform: translateX(-50%) scale(0.92);
+  z-index: 22;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(8, 13, 11, 0.86);
+  border: 1px solid rgba(255, 179, 71, 0.5);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#comboHud.show { opacity: 1; transform: translateX(-50%) scale(1); }
+#comboHud b { font: 900 13px/1 var(--mono); color: #ffd166; }
+#comboHud span { font: 800 8.5px/1 var(--mono); letter-spacing: 1.4px; color: #9dff4d; }
+.combo-bar { width: 58px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.combo-bar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ff7a3d, #ffd166, #9dff4d); transition: width 0.08s linear; }
+body.paused #comboHud, body.in-menu #comboHud, body.shopping #comboHud { opacity: 0 !important; }
+
 /* Keep mobile browser fallback clean when someone opens games.valixis.tech on a phone */
 @media (max-width: 900px) {
   #lobbyTopBar { padding: 8px 12px; gap: 8px; }

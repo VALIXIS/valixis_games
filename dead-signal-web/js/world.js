@@ -198,7 +198,7 @@ function districtFacadeTexture(rng, theme = 'office') {
     ctx.fillStyle = trimColor;
     ctx.fillRect(0, padY + y * ch - 4, s, 8);
     for (let x = 0; x < cols; x++) {
-      const lit = rng() > (theme === 'industrial' ? 0.72 : theme === 'commercial' ? 0.38 : 0.52);
+      const lit = rng() > (theme === 'industrial' ? 0.82 : theme === 'commercial' ? 0.56 : 0.72);
       const wx = padX + x * cw + cw * 0.16;
       const wy = padY + y * ch + ch * 0.2;
       const ww = cw * 0.68;
@@ -228,7 +228,7 @@ function districtFacadeTexture(rng, theme = 'office') {
         ctx.fillStyle = g;
         ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
-        emis.fillStyle = warm ? 'rgba(255,198,112,0.95)' : 'rgba(148,218,255,0.82)';
+        emis.fillStyle = warm ? 'rgba(220,162,88,0.72)' : 'rgba(116,184,225,0.62)';
         emis.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
         // Blinds / darkened upper corner for realism
@@ -350,16 +350,16 @@ export function buildWorld(scene) {
     return object;
   }
 
-  scene.background = new THREE.Color(0x132436);
-  scene.fog = new THREE.FogExp2(0x192d40, 0.0145);
+  scene.background = new THREE.Color(0x091019);
+  scene.fog = new THREE.FogExp2(0x0c141d, 0.019);
 
-  // ---------- lighting (bright, crisp moonlit twilight for clear zombie readability) ----------
-  const hemi = new THREE.HemisphereLight(0xc2def7, 0x3e4d43, 2.5);
+  // ---------- lighting (balanced moonlit survival-horror chiaroscuro) ----------
+  const hemi = new THREE.HemisphereLight(0x6e92bd, 0x1e2420, 0.95);
   scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0x526980, 1.65);
+  const ambient = new THREE.AmbientLight(0x28384a, 0.42);
   scene.add(ambient);
 
-  const moon = new THREE.DirectionalLight(0xd8ecff, 3.2);
+  const moon = new THREE.DirectionalLight(0xc2dcff, 2.35);
   moon.position.set(-36, 56, 28);
   moon.castShadow = true;
   moon.shadow.mapSize.set(1024, 1024);
@@ -374,7 +374,8 @@ export function buildWorld(scene) {
   scene.add(moon);
   scene.add(moon.target);
 
-  const rim = new THREE.DirectionalLight(0x5ea2d6, 1.05);
+  // Strong cool backlight rim carves zombie silhouettes through night mist
+  const rim = new THREE.DirectionalLight(0x4b8ec4, 1.35);
   rim.position.set(30, 22, -42);
   scene.add(rim);
 

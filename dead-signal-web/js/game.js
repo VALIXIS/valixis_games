@@ -43,6 +43,9 @@ import { ladderFor, recordLadder, seedForKey, rankBadgeFor } from './ladder.js';
 import { endlessEffects, quarantineEscalation, clampZombieHp, extractionRewards } from './endless.js';
 import { storyBeatForWave, rollWaveMission, advanceMission, bossKillRadio, RADIO_CAST, STORY_ACTS, chapterForWave, chapterStarterLoadout } from './missions.js';
 import { AudioEngine } from './audio.js';
+import { AtmosphereDirector } from './atmosphere.js';
+import { BossTelegraphSystem } from './boss-telegraphs.js';
+import { CombatFxSystem, shouldTriggerLensBlood } from './fx-combat.js';
 import { computeSpatialAudio } from './audio-dsp.js';
 import {
   sampleCircularSpread,
@@ -346,7 +349,7 @@ function applyQuality() {
     devicePixelRatio: window.devicePixelRatio || 1,
   });
   renderer.shadowMap.enabled = renderProfile.shadowsEnabled;
-  renderer.toneMappingExposure = 1.42 * (renderProfile.brightness || 1.35);
+  renderer.toneMappingExposure = 1.12 * (renderProfile.brightness || 1.35);
   renderer.setPixelRatio(renderProfile.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   // Only dispose/recreate the shadow map texture when shadow size actually changes
@@ -366,6 +369,8 @@ function applyQuality() {
   if (typeof weatherManager !== 'undefined' && weatherManager && weatherManager.rain && typeof weatherManager.rain.setQuality === 'function') {
     weatherManager.rain.setQuality(renderProfile.fxScale);
   }
+  if (typeof atmosphere !== 'undefined' && atmosphere) atmosphere.setQuality(renderProfile.fxScale);
+  if (typeof combatFx !== 'undefined' && combatFx) combatFx.fxScale = renderProfile.fxScale;
   if (typeof lod !== 'undefined' && lod && lod.cfg) {
     lod.cfg.detailDistance = Math.round(112 * renderProfile.lodScale);
     lod.cfg.shadowDistance = Math.round(52 * renderProfile.lodScale);
@@ -426,6 +431,9 @@ const nav = new NavGrid(world.colliders, 2, world.navExtent, world.navRadius, ve
 let navTimer = 0;
 const weatherManager = new WeatherManager(scene, audio);
 const cacheManager = new CacheManager(scene, audio);
+const atmosphere = new AtmosphereDirector(scene);
+const bossTelegraphs = new BossTelegraphSystem(scene);
+const combatFx = new CombatFxSystem(scene);
 
 // Day 21: one LOD pass over the city's props and instanced sets. Registered
 // here so the world stays a pure builder and the pass can be swapped or
@@ -462,8 +470,8 @@ function initDefaultInteractiveCaches() {
 }
 initDefaultInteractiveCaches();
 
-// Flashlight rides on the camera: crisp illumination across dark streets & blackout waves.
-const flashlight = new THREE.SpotLight(0xfff4d8, 42, 64, 0.58, 0.62, 1.35);
+// Flashlight rides on the camera: crisp high-contrast survival horror beam.
+const flashlight = new THREE.SpotLight(0xfff1d4, 58, 72, 0.48, 0.52, 1.25);
 flashlight.position.set(0.12, -0.06, 0);
 flashlight.castShadow = false;
 camera.add(flashlight);
@@ -743,6 +751,16 @@ const game = {
 };
 
 const zombiePool = new ZombiePool(scene, rng);
+// Prewarm core archetypes & compile shaders once before Wave 1 so spawns never hitch.
+try {
+  zombiePool.prewarm('walker', 6);
+  zombiePool.prewarm('runner', 3);
+  zombiePool.prewarm('brute', 1);
+  zombiePool.prewarm('lurker', 2);
+  zombiePool.prewarm('spitter', 1);
+  zombiePool.prewarm('bloater', 1);
+  if (renderer && typeof renderer.compile === 'function') renderer.compile(scene, camera);
+} catch (err) { /* ignore headless/software compile issues */ }
 const zombies = [];
 let hitMeshCache = [];
 let hitMeshesDirty = true;
@@ -941,22 +959,11 @@ for (let i = 0; i < 14; i++) {
 let tracerCursor = 0;
 
 function spawnTracer(from, to) {
-  const t = tracers[tracerCursor];
-  tracerCursor = (tracerCursor + 1) % tracers.length;
-  const arr = t.line.geometry.attributes.position.array;
-  arr[0] = from.x; arr[1] = from.y; arr[2] = from.z;
-  arr[3] = to.x; arr[4] = to.y; arr[5] = to.z;
-  t.line.geometry.attributes.position.needsUpdate = true;
-  t.line.visible = true;
-  t.life = 0.06;
+  combatFx.spawnTracer(from, to);
 }
 
 function updateTracers(dt) {
-  for (const t of tracers) {
-    if (t.life <= 0) continue;
-    t.life -= dt;
-    if (t.life <= 0) t.line.visible = false;
-  }
+  combatFx.update(dt);
 }
 
 // ---------------------------------------------------------------- shell casings
@@ -1807,7 +1814,8 @@ function missingAttachmentGuns() {
 function reloadTimeFor(def) {
   if (game.mods && game.mods.noReloadReduction) return def.reloadTime;
   const quickHands = (game.perks && game.perks.has('quickhands')) ? 0.75 : 1;
-  return def.reloadTime * Math.max(0.5, 1 - upgrades.reload * 0.1) * quickHands;
+  const flowBoost = (typeof streakCount !== 'undefined' && streakTimer > 0 && streakCount >= 3) ? 0.9 : 1;
+  return def.reloadTime * Math.max(0.5, 1 - upgrades.reload * 0.1) * quickHands * flowBoost;
 }
 
 function weaponDamageMul() {
@@ -2005,6 +2013,7 @@ function fireRound(opts = {}) {
   const muzzle = new THREE.Vector3();
   viewModel.muzzleWorld(muzzle, camera);
   muzzleLight.position.copy(muzzle);
+  combatFx.spawnSmoke(muzzle, aimDir, def.id === 'shotgun' ? 1.55 : def.id === 'ripper' ? 1.25 : 0.9);
   spawnCasing(def.id, muzzle, aimDir);
 
   const baseSpread = (player.ads ? def.adsSpread : def.spread) * weaponSpreadMul() * spreadMul;
@@ -3775,9 +3784,20 @@ function onZombieKilled(zombie, head) {
     noteNightmareWave(Math.max(1, game.wave || 1));
   }
   game.score += Math.round(zombie.def.score * (head ? 1.6 : 1) * scoreMulFor());
-  const payout = creditsFor(zombie) + (head ? 3 : 0);
+  const flowBonus = (streakTimer > 0 && streakCount >= 3) ? 1.15 : 1;
+  const payout = Math.round((creditsFor(zombie) + (head ? 3 : 0)) * flowBonus);
   game.credits += payout;
   game.creditsEarned = (game.creditsEarned || 0) + payout;
+  // Close-kill / melee crimson lens blood droplets (respects gore setting)
+  const killDist = zombie.group ? Math.hypot(zombie.group.position.x - player.pos.x, zombie.group.position.z - player.pos.z) : 99;
+  if (shouldTriggerLensBlood({ dist: killDist, isMelee: game._killSource === 'melee', goreLevel: settings.goreLevel })) {
+    const lb = el('lensBlood');
+    if (lb) {
+      lb.classList.add('show');
+      clearTimeout(window.__lensBloodTimer);
+      window.__lensBloodTimer = setTimeout(() => lb.classList.remove('show'), 1200);
+    }
+  }
   for (const u of KILL_WEAPON_UNLOCKS) {
     if (game.kills >= u.kills && !ammo.unlocked[u.index]) {
       ammo.unlocked[u.index] = true;
@@ -3811,7 +3831,7 @@ function onZombieKilled(zombie, head) {
   });
   // Crisp killstreak momentum & calibrated micro-hitstop
   streakCount = streakTimer > 0 ? streakCount + 1 : 1;
-  streakTimer = 3.2;
+  streakTimer = 4.5;
   const hsDur = selectHitstopDuration({
     weaponId: weaponDef() ? weaponDef().id : '',
     head: !!head,
@@ -3973,18 +3993,22 @@ function updatePickups(dt) {
           showHint('BLADE FLAT \u2014 NOTHING BETTER YET', 1400);
         }
       } else if (p.kind === 'weapon') {
-        // The first locked gun in the table is the one this cache unlocks, so
-        // the slot it reports is the one that actually got filled.
-        const lockedIndex = WEAPONS.findIndex((w, i) => w.locked && !ammo.unlocked[i]);
+        // Starter melee-only runs unlock M9 Sidearm first; otherwise unlock next locked gun.
+        const lockedIndex = !ammo.unlocked[0]
+          ? 0
+          : WEAPONS.findIndex((w, i) => w.locked && !ammo.unlocked[i]);
         if (lockedIndex >= 0) {
           ammo.unlocked[lockedIndex] = true;
+          game.meleeOnly = false;
+          if (viewModel.models[lockedIndex]) viewModel.models[lockedIndex].visible = true;
           ammo.mag[lockedIndex] = Math.max(0, magSizeFor(WEAPONS[lockedIndex]) - 1);
           ammo.chambered[lockedIndex] = true;
           ammo.reloadStage[lockedIndex] = RELOAD_STAGE.READY;
           ammo.reserve[lockedIndex] = WEAPONS[lockedIndex].reserveMax;
           if (weaponAvailable(lockedIndex)) selectWeapon(lockedIndex);
-          showBanner('WEAPON CACHE', WEAPONS[lockedIndex].name,
-            `Recovered. Press ${WEAPONS[lockedIndex].key}.`, 3000);
+          updateAmmoHud();
+          showBanner('WEAPON RECOVERED', WEAPONS[lockedIndex].name,
+            `Press ${WEAPONS[lockedIndex].key} · Aim for the head.`, 3000);
         } else {
           ammo.reserve[1] = Math.min(WEAPONS[1].reserveMax, ammo.reserve[1] + 64);
           ammo.reserve[2] = Math.min(WEAPONS[2].reserveMax, ammo.reserve[2] + 16);
@@ -4528,6 +4552,20 @@ function updateHudTick(dt) {
       const pct = total > 0 ? Math.max(0, Math.min(1, 1 - ammo.reloadTimer / total)) : 0;
       hud.reloadFill.style.width = `${pct * 100}%`;
     }
+    // Adrenaline Flow Combo bar (visible at 2+ consecutive kills within 4.5s)
+    const comboHud = el('comboHud');
+    if (comboHud) {
+      const active = game.running && !game.paused && !game.shopOpen && streakTimer > 0 && streakCount >= 2;
+      comboHud.classList.toggle('show', active);
+      if (active) {
+        const cm = el('comboMul');
+        const cl = el('comboLbl');
+        const cf = el('comboFill');
+        if (cm) cm.textContent = `${Math.min(5, streakCount)}×`;
+        if (cl) cl.textContent = streakCount >= 3 ? 'FLOW +15%' : 'STREAK';
+        if (cf) cf.style.width = `${Math.max(0, Math.min(100, (streakTimer / 4.5) * 100))}%`;
+      }
+    }
   }
 }
 
@@ -4765,6 +4803,10 @@ function startRun(atWave = 0, mods = null, challenge = null, endlessMode = false
   document.body.classList.remove('in-menu');
   document.body.classList.add('in-run');
 
+  if (game.meleeOnly) {
+    // Gleaming emergency M9 Sidearm drop 4.5m straight ahead along +Z spawn sightline
+    addPickup('weapon', new THREE.Vector3(0, 0, 24.5));
+  }
   updateVitalsHud();
   trackAnalyticsEvent('run_start', { mode: game.endlessMode ? 'endless' : 'standard', class_id: game.selectedClass || 'enforcer', start_wave: jumpTo || 1 });
   updateAmmoHud();
@@ -4841,6 +4883,9 @@ function endRun(victory = false) {
   }
   player.ads = false;
   if (typeof window.__closeWeaponWheel === 'function') window.__closeWeaponWheel();
+  bossTelegraphs.hideAll();
+  combatFx.reset();
+  el('lensBlood')?.classList.remove('show');
   audio.setAmbientLevel(0.25);
   audio.setMusicIntensity(0.14);
   if (document.pointerLockElement === canvas) {
@@ -5953,7 +5998,7 @@ function stepSimulation(dt) {
         game.spawnTimer = next ? Math.max(0.05, next.gap !== undefined ? next.gap : next.delay - entry.delay) : 0.5;
       }
     } else if (aliveCount() === 0 && !game.over) {
-      game.intermission = 4.5;
+      game.intermission = 6.0;
       const bonus = Math.round(250 * game.wave * (game.plan && game.plan.surge ? 1.5 : 1) * scoreMulFor());
       const pay = 45 * game.wave + (game.plan && game.plan.boss ? 150 : 0);
       game.score += bonus;
@@ -6014,6 +6059,43 @@ function stepSimulation(dt) {
   updatePickups(dt);
   updateDamageNumbers(dt);
   world.update(dt);
+  atmosphere.update(dt, !!world.blackout);
+  bossTelegraphs.syncBoss(game.boss);
+  bossTelegraphs.syncBarrels(world.barrels, zombies, game.elapsed || 0);
+  // Subtle psychological dread heartbeat & boss/mutant proximity audio tells
+  game._heartbeatCd = Math.max(0, (game._heartbeatCd || 0) - dt);
+  game._tellAudioCd = Math.max(0, (game._tellAudioCd || 0) - dt);
+  if (game.running && !game.paused && !game.over) {
+    let minThreat = 99;
+    let closeScreamer = null; let closeBloater = null; let closeButcher = null;
+    for (let i = 0; i < zombies.length; i++) {
+      const z = zombies[i];
+      if (!z.alive || !z.group) continue;
+      const d = Math.hypot(z.group.position.x - player.pos.x, z.group.position.z - player.pos.z);
+      if (z.isBoss || z.type === 'lurker') minThreat = Math.min(minThreat, d);
+      if (z.type === 'screamer' && z.state === 'spit' && d < 20) closeScreamer = z;
+      else if (z.type === 'bloater' && d < 9) closeBloater = z;
+      else if (z.isButcher && d < 16) closeButcher = z;
+    }
+    const lowHp = player.health > 0 && player.health < 35;
+    if ((lowHp || minThreat < 11) && game._heartbeatCd <= 0) {
+      const urgency = lowHp ? 0.95 : Math.max(0.25, 1 - minThreat / 11);
+      if (typeof audio.heartbeat === 'function') audio.heartbeat(urgency);
+      game._heartbeatCd = Math.max(0.62, 1.35 - urgency * 0.65);
+    }
+    if (game._tellAudioCd <= 0) {
+      if (closeScreamer && typeof audio.screamerInhale === 'function') {
+        audio.screamerInhale(panFor(closeScreamer.group.position));
+        game._tellAudioCd = 3.6;
+      } else if (closeButcher && typeof audio.butcherChainDrag === 'function') {
+        audio.butcherChainDrag(panFor(closeButcher.group.position));
+        game._tellAudioCd = 4.2;
+      } else if (closeBloater && typeof audio.bloaterGurgle === 'function') {
+        audio.bloaterGurgle(panFor(closeBloater.group.position));
+        game._tellAudioCd = 3.2;
+      }
+    }
+  }
 
   // Day 15: Barricade interaction, rebuilding & reinforcement updates
   const barUpdate = barricadeManager.update(dt, player.pos, keys, {

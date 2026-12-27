@@ -782,6 +782,7 @@
 <canvas id="scene"></canvas>
 <div id="scanlines"></div>
 <div id="blood"></div>
+<div id="lensBlood" aria-hidden="true"></div>
 <div id="hurtFlash"></div>
 <div id="dmgLayer"></div>
 <div id="adsVignette"></div>
@@ -852,7 +853,8 @@
 </div>
 
 <div id="hud">
-  <div id="radarWrap" aria-hidden="true"><canvas id="radarCanvas" width="112" height="112"></canvas></div>
+  <div id="comboHud" aria-hidden="true"><b id="comboMul">2×</b><span id="comboLbl">FLOW</span><div class="combo-bar"><i id="comboFill"></i></div></div>
+<div id="radarWrap" aria-hidden="true"><canvas id="radarCanvas" width="112" height="112"></canvas></div>
   <div class="hud-top">
     <div class="hud-actions" style="display:flex;gap:8px;align-items:flex-start">
       <a class="hud-btn" href="../">&larr; ARCADE</a>
@@ -998,7 +1000,7 @@
     <div class="lobby-content">
       <div class="menu-tab-pane" data-menu-pane="play">
         <div class="lobby-hero-spacer">
-          <img class="lobby-hero-logo" src="assets/dead-signal-title-transparent.png" alt="DEAD SIGNAL: Night Siege">
+          <img class="lobby-hero-logo" src="assets/dead-signal-title-transparent.webp" alt="DEAD SIGNAL: Night Siege">
           <h1 style="display:none;">DEAD SIGNAL</h1>
           <p class="lobby-hero-sub">Hold Relay 09 across 4 story chapters. Scavenge weapons, fortify barricades, recover Blackbox intel, and survive the escalating swarm — zero downloads, 100% ad-free in your browser.</p>
           <div class="lobby-kb-strip kb-only"><b>WASD</b> Move &middot; <b>SHIFT</b> Sprint &middot; <b>LMB/RMB</b> Fire &amp; ADS &middot; <b>R</b> Reload &middot; <b>V</b> Melee &middot; <b>HOLD Q</b> Weapon Wheel &middot; <b>B</b> Depot &middot; <b>F</b> Flashlight</div>

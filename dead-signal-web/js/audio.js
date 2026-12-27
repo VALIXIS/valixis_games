@@ -1726,5 +1726,30 @@ export class AudioEngine {
     this._noise({ dur: 0.05, gain: 0.3, type: 'highpass', freq: 4800, pan });
   }
 
-  heartbeat() { this._tone({ freq: 62, to: 38, dur: 0.17, gain: 0.22, type: 'sine' }); }
+  /** Ragged rising breath inhale telegraph right before Screamer sonic shriek. */
+  screamerInhale(pan = 0) {
+    this._noise({ dur: 0.48, gain: 0.26, type: 'bandpass', freq: 620, sweepTo: 2400, q: 3.2, pan });
+    this._tone({ freq: 290, to: 880, dur: 0.52, gain: 0.12, type: 'sawtooth', pan });
+  }
+
+  /** Wet low bubbling throat swell telegraph as Bloater approaches rupture. */
+  bloaterGurgle(pan = 0) {
+    this._tone({ freq: 88, to: 142, dur: 0.24, gain: 0.22, type: 'sine', pan });
+    this._tone({ freq: 118, to: 72, dur: 0.26, gain: 0.18, type: 'triangle', when: 0.14, pan });
+    this._noise({ dur: 0.32, gain: 0.16, type: 'lowpass', freq: 520, pan });
+  }
+
+  /** Distant rusty iron chain dragging across wet asphalt (Butcher proximity cue). */
+  butcherChainDrag(pan = 0) {
+    this._noise({ dur: 0.22, gain: 0.2, type: 'highpass', freq: 2800, pan });
+    this._tone({ freq: 1850, to: 1320, dur: 0.09, gain: 0.12, type: 'square', when: 0.04, pan });
+    this._tone({ freq: 2150, to: 1620, dur: 0.08, gain: 0.1, type: 'triangle', when: 0.12, pan });
+  }
+
+  /** Double-thump heartbeat scaled smoothly by proximity threat or critical HP. */
+  heartbeat(intensity = 0.7) {
+    const g = Math.max(0.08, Math.min(0.42, 0.28 * intensity));
+    this._tone({ freq: 62, to: 36, dur: 0.16, gain: g, type: 'sine' });
+    this._tone({ freq: 54, to: 32, dur: 0.13, gain: g * 0.72, type: 'sine', when: 0.2 });
+  }
 }

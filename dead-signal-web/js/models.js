@@ -2103,37 +2103,51 @@ function cyl(r1, r2, h, mat, x, y, z, rx = 0, ry = 0, rz = 0, seg = 12) {
   return m;
 }
 
-// A gloved hand: palm mass, four wrapped fingers and a thumb. It is the single
-// biggest thing that sells a first-person weapon.
+// Sleek tactical matte-black fingerless glove + dark olive-charcoal BDU sleeve & watchstrap.
 function glovedHand(g, gripY, gripZ, side = 1, tilt = 0) {
   const M = gunMats;
+  const gloveDark = propMat('tacGloveDark', () => new THREE.MeshStandardMaterial({
+    color: 0x181b1e, map: knurledPolymerTex('#1c1f22'), roughness: 0.78, metalness: 0.14,
+  }));
+  const sleeveMat = propMat('tacSleeveDark', () => new THREE.MeshStandardMaterial({
+    color: 0x262b26, map: clothTexture(0x282d27), roughness: 0.94, metalness: 0.02,
+  }));
+  const strapMat = propMat('tacWatchStrap', () => new THREE.MeshStandardMaterial({
+    color: 0x3b4248, roughness: 0.42, metalness: 0.65,
+  }));
+
   const hand = new THREE.Group();
   hand.userData.isHand = true;
-  const palm = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.052, 4, 10), M.glove);
-  palm.position.set(side * 0.028, gripY + 0.008, gripZ + 0.006);
-  palm.rotation.set(0.12 + tilt, 0, side * 0.14);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.064, 0.044), gloveDark);
+  palm.position.set(side * 0.024, gripY + 0.008, gripZ + 0.008);
+  palm.rotation.set(0.14 + tilt, 0, side * 0.12);
   hand.add(palm);
 
   for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0095, 0.026, 3, 7), M.glove);
-    finger.position.set(side * 0.02, gripY + 0.026 - f * 0.022, gripZ - 0.026);
-    finger.rotation.set(0.35, 0, side * 0.5);
+    const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.0072, 0.022, 3, 7), gloveDark);
+    finger.position.set(side * 0.017, gripY + 0.022 - f * 0.019, gripZ - 0.022);
+    finger.rotation.set(0.38, 0, side * 0.48);
     hand.add(finger);
-    const knuckle = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.022, 3, 7), M.glove);
-    knuckle.position.set(side * 0.006, gripY + 0.024 - f * 0.022, gripZ - 0.036);
-    knuckle.rotation.set(0.5, 0, side * 1.15);
+    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.014, 0.014), M.dark);
+    knuckle.position.set(side * 0.007, gripY + 0.021 - f * 0.019, gripZ - 0.032);
+    knuckle.rotation.set(0.45, 0, side * 1.1);
     hand.add(knuckle);
   }
 
-  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.05, 3, 8), M.glove);
-  thumb.position.set(side * 0.03, gripY + 0.05, gripZ - 0.008);
-  thumb.rotation.set(-0.5, 0, side * 0.35);
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.0082, 0.042, 3, 7), gloveDark);
+  thumb.position.set(side * 0.026, gripY + 0.045, gripZ - 0.008);
+  thumb.rotation.set(-0.5, 0, side * 0.34);
   hand.add(thumb);
 
-  // Sleeve cuff, so the arm does not end in mid air.
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.12, 10), M.polymer);
-  cuff.position.set(side * 0.055, gripY - 0.055, gripZ + 0.075);
-  cuff.rotation.set(0.5, 0, side * 0.22);
+  // Subtle wrist watchband & tapered dark BDU jacket sleeve cuff
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.031, 0.032, 0.022, 10), strapMat);
+  band.position.set(side * 0.04, gripY - 0.022, gripZ + 0.046);
+  band.rotation.set(0.55, 0, side * 0.22);
+  hand.add(band);
+
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.036, 0.14, 10), sleeveMat);
+  cuff.position.set(side * 0.056, gripY - 0.068, gripZ + 0.088);
+  cuff.rotation.set(0.55, 0, side * 0.22);
   hand.add(cuff);
   g.add(hand);
 }
