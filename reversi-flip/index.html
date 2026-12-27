@@ -47,13 +47,13 @@
     .brand { display: flex; align-items: center; gap: 12px; font: 800 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; color: #34d399; }
     .brand a { color: #94a3b8; text-decoration: none; border: 1px solid rgba(255,255,255,0.14); padding: 6px 10px; border-radius: 8px; font-size: 11px; }
     .chip { cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, monospace; }
-    main { max-width: 620px; margin: 0 auto; padding: 18px 14px; text-align: center; }
+    main { max-width: 620px; margin: 0 auto; padding: 6px 12px; text-align: center; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: center; }
     h1 { font-size: clamp(28px, 5vw, 40px); letter-spacing: 2px; color: #34d399; margin-bottom: 8px; }
     .bar { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; align-items: center; margin-bottom: 12px; font: 800 12px/1 ui-monospace, monospace; }
     .pill { padding: 8px 14px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
     .mode { cursor: pointer; padding: 7px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: #cbd5e1; font: 700 11px/1 ui-monospace, monospace; }
     .mode.active { border-color: #34d399; color: #34d399; background: rgba(52,211,153,0.12); }
-    .board { aspect-ratio: 1 / 1; width: 100%; max-width: 500px; margin: 0 auto; background: #0f3d2e; border: 3px solid #1e6b52; border-radius: 12px; padding: 6px; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 3px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
+    .board { aspect-ratio: 1 / 1; width: 100%; max-width: min(92vw, calc(100dvh - 170px), 500px); margin: 0 auto; background: #0f3d2e; border: 3px solid #1e6b52; border-radius: 12px; padding: 6px; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 3px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
     .cell { background: #14533e; border-radius: 4px; display: grid; place-items: center; cursor: pointer; position: relative; }
     .cell:hover { background: #19664d; }
     .disc { width: 82%; height: 82%; border-radius: 50%; transition: transform .25s ease; box-shadow: 0 3px 8px rgba(0,0,0,0.45); }

@@ -31,11 +31,11 @@
     .brand { display: flex; align-items: center; gap: 12px; font: 800 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; color: #fb923c; }
     .brand a { color: #94a3b8; text-decoration: none; border: 1px solid rgba(255,255,255,0.14); padding: 6px 10px; border-radius: 8px; font-size: 11px; }
     .chip { cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, monospace; }
-    main { max-width: 520px; margin: 0 auto; padding: 20px 12px; text-align: center; }
+    main { max-width: 520px; margin: 0 auto; padding: 6px 12px; text-align: center; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: center; }
     h1 { font-size: clamp(28px, 5vw, 38px); letter-spacing: 2px; color: #fb923c; margin-bottom: 8px; }
     .bar { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; align-items: center; margin-bottom: 16px; font: 800 12px/1 ui-monospace, monospace; }
     .pill { padding: 7px 12px; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); }
-    .board { aspect-ratio: 1 / 1; width: 100%; max-width: 440px; margin: 0 auto; background: linear-gradient(145deg, #5c3a21, #3e2614); border: 4px solid #8a5a36; border-radius: 50%; padding: 22px; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(7, 1fr); gap: 6px; box-shadow: 0 24px 60px rgba(0,0,0,0.65); }
+    .board { aspect-ratio: 1 / 1; width: 100%; max-width: min(90vw, calc(100dvh - 185px), 440px); margin: 0 auto; background: linear-gradient(145deg, #5c3a21, #3e2614); border: 4px solid #8a5a36; border-radius: 50%; padding: 22px; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(7, 1fr); gap: 6px; box-shadow: 0 24px 60px rgba(0,0,0,0.65); }
     .cell { display: grid; place-items: center; border-radius: 50%; cursor: pointer; position: relative; }
     .cell.void { visibility: hidden; pointer-events: none; }
     .cell.hole { background: #22130a; box-shadow: inset 0 4px 8px rgba(0,0,0,0.75); }

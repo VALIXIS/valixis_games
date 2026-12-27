@@ -47,13 +47,13 @@
     .brand { display: flex; align-items: center; gap: 12px; font: 800 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; color: #38bdf8; }
     .brand a { color: #94a3b8; text-decoration: none; border: 1px solid rgba(255,255,255,0.14); padding: 6px 10px; border-radius: 8px; font-size: 11px; }
     .chip { cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, monospace; }
-    main { max-width: 680px; margin: 0 auto; padding: 18px 14px; text-align: center; }
+    main { max-width: 680px; margin: 0 auto; padding: 6px 12px; text-align: center; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: center; }
     h1 { font-size: clamp(28px, 5vw, 40px); letter-spacing: 2px; background: linear-gradient(90deg, #fbbf24, #f43f5e); -webkit-background-clip: text; color: transparent; margin-bottom: 6px; }
     .status { font: 800 13px/1 ui-monospace, monospace; letter-spacing: 1px; padding: 9px 16px; display: inline-block; border-radius: 999px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); margin-bottom: 14px; }
     .controls { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
     .mode { cursor: pointer; padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04); color: #cbd5e1; font: 700 11px/1 ui-monospace, monospace; }
     .mode.active { border-color: #38bdf8; color: #38bdf8; background: rgba(56,189,248,0.12); }
-    .board { background: #132544; border: 3px solid #254a84; border-radius: 16px; padding: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); max-width: 520px; margin: 0 auto; }
+    .board { background: #132544; border: 3px solid #254a84; border-radius: 16px; padding: 10px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; box-shadow: 0 24px 60px rgba(0,0,0,0.55); width: 100%; max-width: min(92vw, calc((100dvh - 210px) * 7 / 6), 520px); margin: 0 auto; }
     .cell { aspect-ratio: 1 / 1; border-radius: 50%; background: #070d1a; border: 2px solid rgba(255,255,255,0.06); cursor: pointer; transition: transform .15s, background .2s, box-shadow .2s; }
     .cell:hover { transform: scale(1.06); border-color: rgba(255,255,255,0.28); }
     .cell.p1 { background: radial-gradient(circle at 35% 30%, #fde047, #f59e0b); border-color: #fef08a; box-shadow: 0 0 12px rgba(251,191,36,0.5); }

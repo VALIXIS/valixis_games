@@ -50,8 +50,8 @@
     .top-actions { display: flex; gap: 8px; }
     .chip { cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, Consolas, monospace; }
     .chip:hover { border-color: #fbbf24; color: #fff; }
-    .layout { max-width: 1180px; margin: 0 auto; padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
-    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+    .layout { max-width: 1180px; margin: 0 auto; padding: 8px 14px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px; align-items: center; min-height: calc(100dvh - 54px); }
+    @media (max-width: 760px) { .layout { grid-template-columns: 1fr; } }
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
       .chip { min-height: 32px; }
@@ -70,7 +70,7 @@
       .event-msg { font-size: 10px; padding: 4px 7px; min-height: 24px; max-width: 98%; }
     }
 
-    .board-wrap { aspect-ratio: 1 / 1; width: 100%; max-width: 680px; margin: 0 auto; background: #0d1726; border: 2px solid rgba(56,189,248,0.3); border-radius: 14px; padding: 6px; display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 3px; position: relative; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
+    .board-wrap { aspect-ratio: 1 / 1; width: 100%; max-width: min(94vw, calc(100dvh - 82px), 660px); margin: 0 auto; background: #0d1726; border: 2px solid rgba(56,189,248,0.3); border-radius: 14px; padding: 6px; display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 3px; position: relative; box-shadow: 0 24px 60px rgba(0,0,0,0.55); }
     .tile { background: #132136; border: 1px solid rgba(255,255,255,0.08); border-radius: 6px; padding: 3px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; text-align: center; font-size: clamp(7px, 0.9vw, 10px); position: relative; overflow: hidden; cursor: pointer; transition: border-color .15s; }
     .tile:hover { border-color: rgba(251,191,36,0.65); }
     .tile.corner { background: #192b45; font-weight: 800; color: #fbbf24; justify-content: center; gap: 2px; }
@@ -151,9 +151,6 @@
           <div class="dice-row"><div class="die" id="die1"></div><div class="die" id="die2"></div></div>
           <span class="dice-hint" id="diceHint">TAP DICE TO ROLL</span>
         </button>
-        <div class="action-row">
-          <button class="btn blue hidden" id="endBtn">END TURN</button>
-        </div>
         <div class="event-msg" id="eventMsg">Original property-trading strategy game. Buy districts, build sky towers, and outlast rival tycoons.</div>
       </div>
     </div>
@@ -272,7 +269,6 @@
   let matchCfg = { players: 2, aiCount: 1, aiDiff: 'medium' }, players = [], cur = 0, rolled = false, state = [];
   const dicePad = document.getElementById('dicePad');
   const diceHint = document.getElementById('diceHint');
-  const endBtn = document.getElementById('endBtn');
   const eventMsg = document.getElementById('eventMsg');
   const logEl = document.getElementById('gameLog');
   const placeModal = document.getElementById('placeModal');
@@ -381,8 +377,7 @@
 
     const canRoll = !rolled && !me.isAI && !me.bankrupt;
     dicePad.classList.toggle('disabled', !canRoll);
-    diceHint.textContent = me.isAI ? `${me.name} ROLLING...` : (rolled ? 'TURN COMPLETE' : 'TAP DICE TO ROLL');
-    endBtn.classList.toggle('hidden', !rolled || me.isAI);
+    diceHint.textContent = me.isAI ? `${me.name} ROLLING...` : (rolled ? 'MOVING...' : 'TAP DICE TO ROLL');
   }
 
   function checkWinner() {
@@ -392,7 +387,6 @@
       const w = alive[0] || players[0];
       const humanWon = !w.isAI;
       dicePad.classList.add('disabled');
-      endBtn.classList.add('hidden');
       if (window.ValixisShell) {
         ValixisShell.showResult({
           won: humanWon,
@@ -474,7 +468,7 @@
         });
       }
       render();
-      if (p.isAI) setTimeout(nextTurn, 700);
+      setTimeout(nextTurn, p.isAI ? 700 : 400);
       return;
     }
     const d1 = 1 + Math.floor(Math.random() * 6);
@@ -650,7 +644,7 @@
     }
 
     render();
-    if (!checkWinner() && p.isAI) setTimeout(nextTurn, 850);
+    if (!checkWinner()) setTimeout(nextTurn, p.isAI ? 850 : 450);
   }
 
   function nextTurn() {
@@ -662,7 +656,6 @@
   }
 
   dicePad.onclick = () => { if (!dicePad.classList.contains('disabled')) rollDice(); };
-  endBtn.onclick = nextTurn;
   document.getElementById('newBtn').onclick = () => {
     if (window.ValixisShell) ValixisShell.openSetup(SETUP_CFG);
   };
