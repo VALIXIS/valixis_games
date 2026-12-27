@@ -89,6 +89,11 @@
     .color-pick { cursor: pointer; border: 3px solid #fff; border-radius: 12px; padding: 16px; font: 900 13px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
     .color-pick.yellow { color: #0f172a; text-shadow: none; }
     .go-btn { cursor: pointer; width: 100%; border: none; border-radius: 10px; padding: 13px; font: 800 13px/1 ui-monospace, monospace; background: linear-gradient(90deg, #facc15, #f43f5e); color: #0d0618; }
+    .fly-card { position: fixed; z-index: 80; pointer-events: none; margin: 0 !important; transition: transform .34s cubic-bezier(.22,1,.36,1), opacity .34s ease; }
+    .action-pop { position: fixed; top: 44%; left: 50%; transform: translate(-50%, -50%) scale(0.85); z-index: 85; background: linear-gradient(135deg, #1e0b36, #0d0618); border: 2px solid #facc15; border-radius: 16px; padding: 14px 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.85), 0 0 28px rgba(250,204,21,0.35); opacity: 0; pointer-events: none; transition: opacity .2s ease, transform .2s ease; }
+    .action-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    .action-pop b { display: block; font: 900 22px/1.1 system-ui, sans-serif; color: #facc15; letter-spacing: 1px; margin-bottom: 4px; }
+    .action-pop span { font: 700 12px/1.3 ui-monospace, monospace; color: #f8fafc; }
 
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
@@ -122,6 +127,8 @@
       <div class="hand" id="hand"></div>
     </div>
   </main>
+
+  <div class="action-pop" id="actionPop"><b id="actTitle">+2 DRAW!</b><span id="actSub"></span></div>
 
   <div class="modal-bg hidden" id="wildModal">
     <div class="modal-box">
@@ -223,6 +230,35 @@
     document.getElementById('msgPill').textContent = t;
   }
 
+  function showActionPop(title, sub, ms = 1150) {
+    const pop = document.getElementById('actionPop');
+    document.getElementById('actTitle').textContent = title;
+    document.getElementById('actSub').textContent = sub;
+    pop.classList.add('show');
+    return new Promise((r) => setTimeout(() => { pop.classList.remove('show'); r(); }, ms));
+  }
+
+  function flyCard(fromEl, toEl, card) {
+    return new Promise((resolve) => {
+      if (!fromEl || !toEl) { resolve(); return; }
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+      const fc = card ? renderCard(card, 'fly-card') : renderCard({ color: 'wild', val: 'wild' }, 'fly-card deck-card');
+      if (!card) fc.innerHTML = '<span class="tl">+</span><span class="mid">UNO</span><span class="br">+</span>';
+      fc.style.left = r1.left + 'px';
+      fc.style.top = r1.top + 'px';
+      fc.style.width = r1.width + 'px';
+      fc.style.height = r1.height + 'px';
+      document.body.appendChild(fc);
+      fc.getBoundingClientRect();
+      const dx = (r2.left + r2.width / 2) - (r1.left + r1.width / 2);
+      const dy = (r2.top + r2.height / 2) - (r1.top + r1.height / 2);
+      const sc = Math.min(1.1, Math.max(0.45, r2.width / Math.max(1, r1.width)));
+      fc.style.transform = `translate(${dx}px, ${dy}px) scale(${sc})`;
+      setTimeout(() => { fc.remove(); resolve(); }, 350);
+    });
+  }
+
   function renderCard(card, extraCls = '') {
     const el = document.createElement('div');
     const lbl = labelOf(card);
@@ -307,9 +343,17 @@
     if (!canPlay(card)) return;
 
     busy = true;
+    const handCards = document.getElementById('hand').children;
+    const oppPills = document.getElementById('opponents').children;
+    const sourceEl = (!p.isAI && handCards[cardIdx]) ? handCards[cardIdx] : oppPills[pIdx];
+    const discardEl = document.getElementById('discardCard');
+
     p.hand.splice(cardIdx, 1);
-    discard.push(card);
+    if (sourceEl && !p.isAI) sourceEl.style.visibility = 'hidden';
     if (window.ValixisAudio) ValixisAudio.play('flip');
+    await flyCard(sourceEl, discardEl, card);
+    discard.push(card);
+    render();
 
     if (p.hand.length === 1 && !unoCalled[pIdx]) {
       if (p.isAI && (matchCfg.aiDiff !== 'basic' || Math.random() < 0.7)) {
@@ -354,21 +398,44 @@
       if (players.length === 2) advance = 2;
       else dir *= -1;
       setMsg(`${p.name} played REVERSE!`);
+      await showActionPop('REVERSE!', players.length === 2 ? `${p.name} goes again!` : 'Turn direction flipped!', 750);
     } else if (card.val === 'skip') {
+      const skipped = players[stepIndex(1)];
       advance = 2;
-      setMsg(`${p.name} SKIPPED ${players[stepIndex(1)].name}!`);
+      setMsg(`${p.name} SKIPPED ${skipped.name}!`);
+      await showActionPop('SKIPPED!', `${skipped.name} loses a turn`, 750);
     } else if (card.val === 'draw2') {
-      const vic = players[stepIndex(1)];
-      for (let k = 0; k < 2; k++) { const c = drawOne(); if (c) vic.hand.push(c); }
+      const vicIdx = stepIndex(1);
+      const vic = players[vicIdx];
       advance = 2;
       if (window.ValixisAudio) ValixisAudio.play('hit');
       setMsg(`${p.name} hit ${vic.name} with +2!`);
+      const popPromise = showActionPop('+2 DRAW!', `${vic.name} draws 2 cards from the stack`, 1050);
+      const deckEl = document.getElementById('drawDeck');
+      const targetEl = !vic.isAI ? document.getElementById('hand') : document.getElementById('opponents').children[vicIdx];
+      for (let k = 0; k < 2; k++) {
+        await flyCard(deckEl, targetEl, null);
+        const c = drawOne();
+        if (c) vic.hand.push(c);
+        render();
+      }
+      await popPromise;
     } else if (card.val === 'wild4') {
-      const vic = players[stepIndex(1)];
-      for (let k = 0; k < 4; k++) { const c = drawOne(); if (c) vic.hand.push(c); }
+      const vicIdx = stepIndex(1);
+      const vic = players[vicIdx];
       advance = 2;
       if (window.ValixisAudio) ValixisAudio.play('hit');
       setMsg(`${p.name} hit ${vic.name} with WILD +4 (${activeColor.toUpperCase()})!`);
+      const popPromise = showActionPop('WILD +4!', `${vic.name} draws 4 cards · Color: ${activeColor.toUpperCase()}`, 1350);
+      const deckEl = document.getElementById('drawDeck');
+      const targetEl = !vic.isAI ? document.getElementById('hand') : document.getElementById('opponents').children[vicIdx];
+      for (let k = 0; k < 4; k++) {
+        await flyCard(deckEl, targetEl, null);
+        const c = drawOne();
+        if (c) vic.hand.push(c);
+        render();
+      }
+      await popPromise;
     } else {
       setMsg(`${p.name} played ${activeColor.toUpperCase()} ${labelOf(card)}`);
     }
@@ -382,11 +449,14 @@
     if (over || busy) return;
     const p = players[cur];
     if (p.isAI) return;
+    busy = true;
     const c = drawOne();
-    if (!c) return;
+    if (!c) { busy = false; return; }
+    if (window.ValixisAudio) ValixisAudio.play('move');
+    await flyCard(document.getElementById('drawDeck'), document.getElementById('hand'), null);
     p.hand.push(c);
     unoCalled[cur] = false;
-    if (window.ValixisAudio) ValixisAudio.play('move');
+    busy = false;
     if (canPlay(c)) {
       setMsg(`Drew ${c.color === 'wild' ? '' : c.color.toUpperCase() + ' '}${labelOf(c)} — tap it to play!`);
       render();
