@@ -118,45 +118,83 @@
     [[10.6,1.6],[10.6,3.4],[12.4,1.6],[12.4,3.4]]
   ];
 
-  // Extended 6-player Hexagonal Star (72-tile track) geometry
-  function build6Geometry() {
+  // Pentagonal (5P: 55 tiles, 10 safe) & Hexagonal (6P: 66 tiles, 12 safe) radial-arm Ludo geometry
+  function buildPolyGeometry(N) {
     const cx = 300, cy = 300;
-    const track = [];
-    for (let arm = 0; arm < 6; arm++) {
-      const a0 = (arm * 60 - 90) * Math.PI / 180;
-      const a1 = ((arm + 1) * 60 - 90) * Math.PI / 180;
-      for (let s = 0; s < 12; s++) {
-        const t = s / 12;
-        const ang = a0 + (a1 - a0) * t;
-        const rad = 192 + Math.abs(Math.cos(t * Math.PI)) * 22;
-        track.push([cx + Math.cos(ang) * rad, cy + Math.sin(ang) * rad]);
-      }
+    const R_in = N === 5 ? 58 : 66;
+    const R_out = 266;
+    const steps = 5;
+    const dr = (R_out - R_in) / steps;
+    const halfW = N === 5 ? 19 : 17;
+
+    function armPt(theta, ringF, colOff) {
+      const r = R_in + ringF * dr;
+      const ux = Math.cos(theta), uy = Math.sin(theta);
+      const px = -uy, py = ux; // perpendicular (clockwise right)
+      return [cx + ux * r + px * colOff * halfW * 2, cy + uy * r + py * colOff * halfW * 2];
     }
-    const safe = new Set([0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66]);
-    const starts = [0, 12, 24, 36, 48, 60];
-    const homes = [];
-    const yards = [];
-    for (let arm = 0; arm < 6; arm++) {
-      const ang = (arm * 60 - 90) * Math.PI / 180;
-      const h = [];
-      for (let k = 1; k <= 6; k++) {
-        const r = 178 - k * 22;
-        h.push([cx + Math.cos(ang) * r, cy + Math.sin(ang) * r]);
+
+    function makeCellPoly(theta, r0, r1, c0, c1) {
+      const p1 = armPt(theta, r0, c0);
+      const p2 = armPt(theta, r1, c0);
+      const p3 = armPt(theta, r1, c1);
+      const p4 = armPt(theta, r0, c1);
+      return [p1, p2, p3, p4];
+    }
+
+    const track = [], trackPolys = [], safe = new Set(), starts = [], homes = [], homePolys = [], yards = [], yardBoxes = [];
+    for (let arm = 0; arm < N; arm++) {
+      const theta = (arm * (2 * Math.PI / N)) - Math.PI / 2;
+      const baseIdx = track.length;
+      // 5 outward cells on left column (-1.5..-0.5)
+      for (let s = 0; s < steps; s++) {
+        track.push(armPt(theta, s + 0.5, -1));
+        trackPolys.push(makeCellPoly(theta, s, s + 1, -1.5, -0.5));
       }
+      // 1 tip cell on center column (-0.5..0.5)
+      track.push(armPt(theta, steps - 0.5, 0));
+      trackPolys.push(makeCellPoly(theta, steps - 1, steps, -0.5, 0.5));
+      // 5 inward cells on right column (0.5..1.5)
+      for (let s = steps - 1; s >= 0; s--) {
+        track.push(armPt(theta, s + 0.5, 1));
+        trackPolys.push(makeCellPoly(theta, s, s + 1, 0.5, 1.5));
+      }
+      // Start on incoming-turn cell (index + 6, or +1) & safe star on opposite side
+      starts.push(baseIdx + 7);
+      safe.add(baseIdx + 7);
+      safe.add(baseIdx + 2);
+
+      // Home stretch: 5 cells inward along center column (rings 3..0, then goal at center)
+      const h = [], hp = [];
+      for (let s = steps - 2; s >= 0; s--) {
+        h.push(armPt(theta, s + 0.5, 0));
+        hp.push(makeCellPoly(theta, s, s + 1, -0.5, 0.5));
+      }
+      // Final goal triangle centroid
+      const gAng = theta;
+      h.push([cx + Math.cos(gAng) * (R_in * 0.52), cy + Math.sin(gAng) * (R_in * 0.52)]);
       homes.push(h);
-      const yang = (arm * 60 - 60) * Math.PI / 180;
-      const ycx = cx + Math.cos(yang) * 252, ycy = cy + Math.sin(yang) * 252;
+      homePolys.push(hp);
+
+      // Yard in the wedge between arm and arm+1
+      const yAng = theta + Math.PI / N;
+      const yRad = N === 5 ? 216 : 226;
+      const ycx = cx + Math.cos(yAng) * yRad, ycy = cy + Math.sin(yAng) * yRad;
+      const ys = N === 5 ? 36 : 33;
+      yardBoxes.push({ x: ycx - ys, y: ycy - ys, size: ys * 2, cx: ycx, cy: ycy });
+      const off = ys * 0.44;
       yards.push([
-        [ycx - 13, ycy - 13], [ycx + 13, ycy - 13],
-        [ycx - 13, ycy + 13], [ycx + 13, ycy + 13]
+        [ycx - off, ycy - off], [ycx + off, ycy - off],
+        [ycx - off, ycy + off], [ycx + off, ycy + off]
       ]);
     }
-    return { track, safe, starts, homes, yards };
+    return { N, R_in, track, trackPolys, safe, starts, homes, homePolys, yards, yardBoxes };
   }
-  const GEO6 = build6Geometry();
+  const GEO5 = buildPolyGeometry(5);
+  const GEO6 = buildPolyGeometry(6);
 
   let matchCfg = { players: 4, aiCount: 3, aiDiff: 'medium' };
-  let players = [], cur = 0, rolled = null, busy = false, over = false, isHex = false;
+  let players = [], cur = 0, rolled = null, busy = false, over = false, polyGeo = null;
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   function drawDie(v) {
@@ -169,8 +207,8 @@
     const count = Math.max(2, Math.min(6, cfg.players || 4));
     const aiCount = Math.min(count - 1, cfg.aiCount !== undefined ? cfg.aiCount : 1);
     const humanCount = count - aiCount;
-    isHex = count >= 5;
-    const seatMap = isHex ? [0, 1, 2, 3, 4, 5].slice(0, count) : (count === 2 ? [0, 2] : count === 3 ? [0, 1, 2] : [0, 1, 2, 3]);
+    polyGeo = count === 5 ? GEO5 : (count === 6 ? GEO6 : null);
+    const seatMap = polyGeo ? Array.from({ length: count }, (_, i) => i) : (count === 2 ? [0, 2] : count === 3 ? [0, 1, 2] : [0, 1, 2, 3]);
 
     players = seatMap.map((seat, i) => {
       const isAI = i >= humanCount;
@@ -190,19 +228,19 @@
     if (window.gtag) gtag('event', 'ludo_start', { count, aiCount, aiDiff: cfg.aiDiff });
   }
 
-  function trackLen() { return isHex ? 72 : 52; }
-  function goalStep() { return isHex ? 77 : 57; } // 51/71 outer + 6 home steps
+  function trackLen() { return polyGeo ? polyGeo.track.length : 52; }
+  function goalStep() { return polyGeo ? polyGeo.track.length + 4 : 57; }
 
   function globalTrackIdx(p, step) {
     const tLen = trackLen();
     if (step < 0 || step >= tLen - 1) return -1;
-    const start = isHex ? GEO6.starts[p.seat] : STARTS4[p.seat];
+    const start = polyGeo ? polyGeo.starts[p.seat] : STARTS4[p.seat];
     return (start + step) % tLen;
   }
 
   function isSafeGlobal(g) {
     if (g < 0) return true;
-    return isHex ? GEO6.safe.has(g) : SAFE4.has(g);
+    return polyGeo ? polyGeo.safe.has(g) : SAFE4.has(g);
   }
 
   function canMove(p, ci, d) {
@@ -216,7 +254,7 @@
   function coinXY(p, ci) {
     const st = p.coins[ci];
     const tLen = trackLen();
-    if (!isHex) {
+    if (!polyGeo) {
       const cell = 40;
       if (st === -1) {
         const [r, c] = YARDS4[p.seat][ci];
@@ -231,18 +269,18 @@
       const [r, c] = TRACK4[g];
       return [(c + 0.5) * cell, (r + 0.5) * cell];
     } else {
-      if (st === -1) return GEO6.yards[p.seat][ci];
+      if (st === -1) return polyGeo.yards[p.seat][ci];
       if (st >= tLen - 1) {
-        const hi = Math.min(5, st - (tLen - 1));
-        return GEO6.homes[p.seat][hi];
+        const hi = Math.min(polyGeo.homes[p.seat].length - 1, st - (tLen - 1));
+        return polyGeo.homes[p.seat][hi];
       }
-      return GEO6.track[globalTrackIdx(p, st)];
+      return polyGeo.track[globalTrackIdx(p, st)];
     }
   }
 
   function renderBoardSVG() {
     const ns = [];
-    if (!isHex) {
+    if (!polyGeo) {
       const cell = 40;
       ns.push(`<rect width="600" height="600" fill="#0f172a"/>`);
       // Track squares
@@ -277,37 +315,48 @@
       ns.push(`<circle cx="300" cy="300" r="18" fill="#0f172a" stroke="#fbbf24" stroke-width="2.5"/>`);
       ns.push(`<text x="300" y="306" text-anchor="middle" font-size="16" fill="#fbbf24">★</text>`);
     } else {
+      const { N, R_in, track, trackPolys, safe, starts, homePolys, yards, yardBoxes } = polyGeo;
       ns.push(`<rect width="600" height="600" fill="#0f172a"/>`);
-      ns.push(`<circle cx="300" cy="300" r="286" fill="#131f38" stroke="rgba(56,189,248,0.28)" stroke-width="3"/>`);
-      // Outer 72-tile ring
-      GEO6.track.forEach(([x, y], idx) => {
-        const sOwner = GEO6.starts.indexOf(idx);
-        const fill = sOwner >= 0 ? PALETTE[sOwner].hex : (GEO6.safe.has(idx) ? '#334155' : '#e2e8f0');
-        ns.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10.5" fill="${fill}" stroke="#0f172a" stroke-width="1.5"/>`);
-        if (GEO6.safe.has(idx)) {
-          ns.push(`<text x="${x.toFixed(1)}" y="${(y + 4).toFixed(1)}" text-anchor="middle" font-size="11" fill="${sOwner >= 0 ? '#fff' : '#fbbf24'}">★</text>`);
+      // Outer Polygon Backing
+      const backPts = Array.from({ length: N }, (_, i) => {
+        const a = (i * (2 * Math.PI / N)) - Math.PI / 2 + Math.PI / N;
+        return `${(300 + Math.cos(a) * 288).toFixed(1)},${(300 + Math.sin(a) * 288).toFixed(1)}`;
+      }).join(' ');
+      ns.push(`<polygon points="${backPts}" fill="#131f38" stroke="rgba(56,189,248,0.3)" stroke-width="2.5"/>`);
+
+      // Track square cells
+      trackPolys.forEach((pts, idx) => {
+        const sOwner = starts.indexOf(idx);
+        const fill = sOwner >= 0 ? PALETTE[sOwner].hex : (safe.has(idx) ? '#334155' : '#e2e8f0');
+        const pStr = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+        ns.push(`<polygon points="${pStr}" fill="${fill}" stroke="#0f172a" stroke-width="1.5"/>`);
+        if (safe.has(idx)) {
+          const [tx, ty] = track[idx];
+          ns.push(`<text x="${tx.toFixed(1)}" y="${(ty + 4.5).toFixed(1)}" text-anchor="middle" font-size="13" fill="${sOwner >= 0 ? '#fff' : '#fbbf24'}">★</text>`);
         }
       });
-      // 6 Home lanes + 6 Corner Yards
-      for (let arm = 0; arm < 6; arm++) {
-        GEO6.homes[arm].slice(0, 5).forEach(([x, y]) => {
-          ns.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" fill="${PALETTE[arm].hex}" fill-opacity="0.88" stroke="#0f172a" stroke-width="1.5"/>`);
+
+      // Home stretch cells + Yard Boxes + Center Goal Wedges
+      for (let arm = 0; arm < N; arm++) {
+        homePolys[arm].forEach((pts) => {
+          const pStr = pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+          ns.push(`<polygon points="${pStr}" fill="${PALETTE[arm].hex}" fill-opacity="0.9" stroke="#0f172a" stroke-width="1.5"/>`);
         });
-        const yang = (arm * 60 - 60) * Math.PI / 180;
-        const ycx = 300 + Math.cos(yang) * 252, ycy = 300 + Math.sin(yang) * 252;
-        ns.push(`<circle cx="${ycx.toFixed(1)}" cy="${ycy.toFixed(1)}" r="32" fill="${PALETTE[arm].hex}" fill-opacity="0.22" stroke="${PALETTE[arm].hex}" stroke-width="2.5"/>`);
-        GEO6.yards[arm].forEach(([x, y]) => {
+        const yb = yardBoxes[arm];
+        ns.push(`<rect x="${yb.x.toFixed(1)}" y="${yb.y.toFixed(1)}" width="${yb.size}" height="${yb.size}" rx="12" fill="${PALETTE[arm].hex}" stroke="#0f172a" stroke-width="2.5"/>`);
+        ns.push(`<rect x="${(yb.x + 7).toFixed(1)}" y="${(yb.y + 7).toFixed(1)}" width="${yb.size - 14}" height="${yb.size - 14}" rx="8" fill="#0f172a" fill-opacity="0.88"/>`);
+        yards[arm].forEach(([x, y]) => {
           ns.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10.5" fill="${PALETTE[arm].dark}" stroke="${PALETTE[arm].light}" stroke-width="2"/>`);
         });
-        // Center Goal Wedge
-        const a0 = (arm * 60 - 120) * Math.PI / 180;
-        const a1 = (arm * 60 - 60) * Math.PI / 180;
-        const x1 = 300 + Math.cos(a0) * 44, y1 = 300 + Math.sin(a0) * 44;
-        const x2 = 300 + Math.cos(a1) * 44, y2 = 300 + Math.sin(a1) * 44;
-        ns.push(`<polygon points="300,300 ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="${PALETTE[arm].hex}" stroke="#0f172a" stroke-width="1.5"/>`);
+
+        const a0 = (arm * (2 * Math.PI / N)) - Math.PI / 2 - Math.PI / N;
+        const a1 = a0 + (2 * Math.PI / N);
+        const x1 = 300 + Math.cos(a0) * R_in, y1 = 300 + Math.sin(a0) * R_in;
+        const x2 = 300 + Math.cos(a1) * R_in, y2 = 300 + Math.sin(a1) * R_in;
+        ns.push(`<polygon points="300,300 ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}" fill="${PALETTE[arm].hex}" stroke="#0f172a" stroke-width="1.8"/>`);
       }
       ns.push(`<circle cx="300" cy="300" r="16" fill="#0f172a" stroke="#fbbf24" stroke-width="2.5"/>`);
-      ns.push(`<text x="300" y="306" text-anchor="middle" font-size="14" fill="#fbbf24">★</text>`);
+      ns.push(`<text x="300" y="305.5" text-anchor="middle" font-size="14" fill="#fbbf24">★</text>`);
     }
     return ns.join('');
   }
@@ -329,7 +378,7 @@
     });
 
     let coinsSvg = '';
-    const rCoin = isHex ? 11 : 13.5;
+    const rCoin = polyGeo ? 10 : 13.5;
     players.forEach((p) => {
       p.coins.forEach((st, ci) => {
         const [bx, by] = coinXY(p, ci);
