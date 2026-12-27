@@ -243,7 +243,7 @@
     players = Array.from({ length: count }, (_, i) => {
       const isAI = i >= humanCount;
       return {
-        name: isAI ? `AI ${i - humanCount + 1}` : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`),
+        name: isAI ? (aiCount === 1 ? 'AI' : `AI ${i - humanCount + 1}`) : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`),
         isAI, color: COLORS[i], solid: SOLID_COLORS[i], badge: BADGES[i], pos: 1
       };
     });

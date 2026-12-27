@@ -301,7 +301,7 @@
       const isAI = i >= humanCount;
       players.push({
         id: i,
-        name: isAI ? `AI ${i - humanCount + 1}` : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`),
+        name: isAI ? (aiCount === 1 ? 'AI' : `AI ${i - humanCount + 1}`) : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`),
         isAI,
         color: P_COLORS[i],
         badge: P_BADGES[i],

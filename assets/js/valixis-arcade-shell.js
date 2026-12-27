@@ -49,7 +49,7 @@
 
   const GAME_THEMES = {
     'pulse-breaker': 'arcade', 'signal-dash': 'arcade', 'neon-snake': 'arcade',
-    'skyline-baron': 'board', 'ladders-of-fate': 'board', 'crown-cross': 'board',
+    'skyline-baron': 'board', 'ladders-of-fate': 'board', 'crown-cross': 'board', 'uno-arena': 'board',
     'pebble-pit': 'board', 'dice-poker': 'board', 'nim-arena': 'board',
     'valixis-chess': 'tension', 'valixis-checkers': 'tension', 'reversi-flip': 'tension',
     'fleet-grid': 'tension', 'neon-mines': 'tension', 'master-code': 'tension',
@@ -417,9 +417,9 @@
         html += `</div></div>`;
       }
       if (setupCfg.allowAI !== false) {
-        html += `<div class="vx-setup-sec"><h3>AI OPPONENTS</h3><div class="vx-setup-row">`;
+        html += `<div class="vx-setup-sec"><h3>OPPONENT</h3><div class="vx-setup-row">`;
         for (let a = 0; a < players; a++) {
-          const label = a === 0 ? `0 AI (ALL HUMAN)` : `${a} AI`;
+          const label = a === 0 ? 'HUMAN ONLY' : (a === 1 ? 'AI' : `${a} AI`);
           html += `<button type="button" class="vx-opt-btn${aiCount === a ? ' active' : ''}" data-a="${a}">${label}</button>`;
         }
         html += `</div></div>`;

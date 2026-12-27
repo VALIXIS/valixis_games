@@ -161,7 +161,7 @@
     for (let i = 0; i < count; i++) {
       const isAI = i >= humanCount;
       roster.push({
-        name: isAI ? `AI ${i - humanCount + 1}` : (humanCount === 1 ? 'YOU' : `P${i + 1}`),
+        name: isAI ? (aiCount === 1 ? 'AI' : `AI ${i - humanCount + 1}`) : (humanCount === 1 ? 'YOU' : `P${i + 1}`),
         isAI
       });
       scores.push({});

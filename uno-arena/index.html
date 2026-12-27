@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-6059224677913709" crossorigin="anonymous"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#0e0618">
+  <title>UNO Arena — Vivid Multiplayer &amp; AI Card Game | VALIXIS Games</title>
+  <meta name="description" content="Play UNO Arena free in your browser. Vivid 2-to-4 player color-matching card game with Skip, Reverse, Draw +2, Wild +4, local multiplayer, and 3 AI difficulty modes.">
+  <link rel="canonical" href="https://games.valixis.tech/uno-arena/">
+  <link rel="icon" href="../favicon-32x32.png">
+  <link rel="apple-touch-icon" href="../apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="VALIXIS Games">
+  <meta property="og:title" content="UNO Arena — Multiplayer &amp; AI Card Game">
+  <meta property="og:description" content="Match colors or numbers, unleash +2 and Wild +4 cards, and empty your hand first!">
+  <meta property="og:url" content="https://games.valixis.tech/uno-arena/">
+  <meta property="og:image" content="https://games.valixis.tech/icon-512.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {"@context":"https://schema.org","@type":"VideoGame","name":"UNO Arena","url":"https://games.valixis.tech/uno-arena/","genre":["Card Game","Board Game","Multiplayer"],"gamePlatform":["Web Browser","Desktop","Mobile"],"applicationCategory":"Game","author":{"@type":"Organization","name":"VALIXIS Games","url":"https://games.valixis.tech/"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+  </script>
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-9SGCBYSRYB"></script>
+  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-9SGCBYSRYB');gtag('config','GTM-KTXSRLWK');</script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body { min-height: 100dvh; background: radial-gradient(circle at 50% 38%, #220f3a 0%, #0d0618 75%, #07030e 100%); color: #f8fafc; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; touch-action: manipulation; }
+    a, button, .u-card { touch-action: manipulation; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: rgba(14,6,24,0.92); border-bottom: 1px solid rgba(255,255,255,0.08); }
+    .brand { display: flex; align-items: center; gap: 12px; font: 800 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; color: #facc15; }
+    .brand a { color: #94a3b8; text-decoration: none; border: 1px solid rgba(255,255,255,0.14); padding: 6px 10px; border-radius: 8px; font-size: 11px; }
+    .chip { cursor: pointer; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.15); color: #e2e8f0; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, monospace; }
+
+    main { max-width: 920px; margin: 0 auto; padding: 6px 12px; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+    .opponents { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    .opp-pill { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1.5px solid rgba(255,255,255,0.12); font: 800 11px/1 ui-monospace, monospace; transition: all .2s; }
+    .opp-pill.active { border-color: #facc15; background: rgba(250,204,21,0.14); box-shadow: 0 0 18px rgba(250,204,21,0.28); transform: translateY(-2px); }
+    .opp-cnt { padding: 3px 7px; border-radius: 999px; background: rgba(0,0,0,0.45); color: #38bdf8; font-size: 11px; }
+    .uno-tag { background: #ef4444; color: #fff; padding: 2px 6px; border-radius: 6px; font-size: 9px; animation: pulseUno 1s infinite; }
+    @keyframes pulseUno { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+
+    .arena { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 8px 0; }
+    .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; font: 800 11px/1 ui-monospace, monospace; }
+    .dir-pill { padding: 6px 12px; border-radius: 999px; background: rgba(56,189,248,0.12); border: 1px solid rgba(56,189,248,0.35); color: #38bdf8; }
+    .msg-pill { padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15); color: #f8fafc; }
+    .piles { display: flex; align-items: center; justify-content: center; gap: 22px; flex-wrap: wrap; }
+
+    .u-card { width: 82px; height: 120px; border-radius: 14px; border: 3px solid #f8fafc; position: relative; display: grid; place-items: center; font-weight: 900; color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,0.55), inset 0 0 18px rgba(255,255,255,0.16); transition: transform .16s ease, box-shadow .16s ease, opacity .16s; overflow: hidden; flex-shrink: 0; }
+    .u-card::before { content: ''; position: absolute; width: 68px; height: 96px; border-radius: 50%; background: rgba(255,255,255,0.18); transform: rotate(22deg); pointer-events: none; }
+    .u-card .tl, .u-card .br { position: absolute; font: 900 12px/1 ui-monospace, monospace; text-shadow: 0 1px 3px rgba(0,0,0,0.75); }
+    .u-card .tl { top: 6px; left: 7px; }
+    .u-card .br { bottom: 6px; right: 7px; transform: rotate(180deg); }
+    .u-card .mid { font: 900 28px/1 system-ui, sans-serif; text-shadow: 0 2px 6px rgba(0,0,0,0.65); z-index: 1; }
+    .u-card.wild .mid { font-size: 20px; letter-spacing: 0.5px; }
+
+    .c-red { background: linear-gradient(145deg, #f43f5e, #b91c1c); }
+    .c-blue { background: linear-gradient(145deg, #38bdf8, #1d4ed8); }
+    .c-green { background: linear-gradient(145deg, #4ade80, #15803d); }
+    .c-yellow { background: linear-gradient(145deg, #fde047, #ca8a04); color: #0f172a; }
+    .c-yellow .tl, .c-yellow .br, .c-yellow .mid { text-shadow: 0 1px 2px rgba(255,255,255,0.4); }
+    .c-wild { background: conic-gradient(from 45deg, #ef4444 0 90deg, #3b82f6 90deg 180deg, #22c55e 180deg 270deg, #facc15 270deg 360deg); }
+
+    .deck-card { cursor: pointer; background: linear-gradient(145deg, #1e1b4b, #090d16); border-color: #a855f7; }
+    .deck-card:hover { transform: translateY(-4px) scale(1.04); box-shadow: 0 14px 28px rgba(168,85,247,0.45); }
+    .deck-card .mid { font: 900 16px/1 ui-monospace, monospace; color: #facc15; letter-spacing: 1.5px; }
+    .discard-ring { padding: 6px; border-radius: 20px; border: 3px solid transparent; transition: border-color .2s, box-shadow .2s; }
+
+    .uno-btn { cursor: pointer; border: none; border-radius: 999px; padding: 12px 22px; font: 900 14px/1 ui-monospace, monospace; letter-spacing: 1.6px; background: linear-gradient(135deg, #f43f5e, #facc15); color: #0f0518; box-shadow: 0 8px 24px rgba(244,63,94,0.45); transition: transform .15s; }
+    .uno-btn:hover { transform: scale(1.06); }
+    .uno-btn.called { background: linear-gradient(135deg, #4ade80, #38bdf8); box-shadow: 0 6px 18px rgba(74,222,128,0.35); }
+
+    .hand-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 10px 10px 12px; }
+    .hand-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font: 800 11px/1 ui-monospace, monospace; color: #cbd5e1; }
+    .hand { display: flex; gap: 8px; overflow-x: auto; padding: 10px 4px 4px; justify-content: safe center; scrollbar-width: thin; }
+    .hand .u-card { width: 70px; height: 102px; cursor: pointer; }
+    .hand .u-card .mid { font-size: 24px; }
+    .hand .u-card.wild .mid { font-size: 16px; }
+    .hand .u-card.playable { transform: translateY(-6px); box-shadow: 0 12px 24px rgba(250,204,21,0.38); border-color: #fef08a; }
+    .hand .u-card.playable:hover { transform: translateY(-14px) scale(1.06); z-index: 5; }
+    .hand .u-card.dim { opacity: 0.45; cursor: not-allowed; }
+
+    .modal-bg { position: fixed; inset: 0; background: rgba(6,3,14,0.88); backdrop-filter: blur(8px); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-bg.hidden { display: none; }
+    .modal-box { width: min(380px, 92vw); background: #140b26; border: 2px solid rgba(250,204,21,0.45); border-radius: 18px; padding: 22px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,0.85); }
+    .modal-box h2 { font: 900 20px/1.2 system-ui, sans-serif; color: #facc15; margin-bottom: 8px; }
+    .modal-box p { font-size: 13px; color: #cbd5e1; margin-bottom: 14px; }
+    .color-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .color-pick { cursor: pointer; border: 3px solid #fff; border-radius: 12px; padding: 16px; font: 900 13px/1 ui-monospace, monospace; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
+    .color-pick.yellow { color: #0f172a; text-shadow: none; }
+    .go-btn { cursor: pointer; width: 100%; border: none; border-radius: 10px; padding: 13px; font: 800 13px/1 ui-monospace, monospace; background: linear-gradient(90deg, #facc15, #f43f5e); color: #0d0618; }
+
+    @media (max-width: 600px) {
+      .topbar { padding: 8px 10px; }
+      .chip { min-height: 32px; }
+      .u-card { width: 70px; height: 102px; }
+      .hand .u-card { width: 60px; height: 88px; }
+      .hand .u-card .mid { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand"><a href="../">← ARCADE</a><span>UNO ARENA</span></div>
+    <button class="chip" id="newBtn">NEW MATCH</button>
+  </div>
+  <main>
+    <div class="opponents" id="opponents"></div>
+    <div class="arena">
+      <div class="status-bar">
+        <span class="dir-pill" id="dirPill">↻ CLOCKWISE</span>
+        <span class="msg-pill" id="msgPill">TAP A GLOWING CARD OR DRAW</span>
+      </div>
+      <div class="piles">
+        <div class="u-card deck-card" id="drawDeck" title="Draw a card"><span class="tl">+</span><span class="mid">UNO</span><span class="br">+</span></div>
+        <div class="discard-ring" id="discardRing"><div class="u-card" id="discardCard"></div></div>
+        <button type="button" class="uno-btn" id="unoBtn">UNO!</button>
+      </div>
+    </div>
+    <div class="hand-wrap">
+      <div class="hand-head"><span id="handOwner">YOUR HAND</span><span id="handCount">7 CARDS</span></div>
+      <div class="hand" id="hand"></div>
+    </div>
+  </main>
+
+  <div class="modal-bg hidden" id="wildModal">
+    <div class="modal-box">
+      <h2>CHOOSE WILD COLOR</h2>
+      <p>Pick the active color for the next turn.</p>
+      <div class="color-grid">
+        <button type="button" class="color-pick c-red" data-col="red">RED</button>
+        <button type="button" class="color-pick c-blue" data-col="blue">BLUE</button>
+        <button type="button" class="color-pick c-green" data-col="green">GREEN</button>
+        <button type="button" class="color-pick c-yellow yellow" data-col="yellow">YELLOW</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg hidden" id="passModal">
+    <div class="modal-box">
+      <h2 id="passTitle">PASS DEVICE</h2>
+      <p id="passDesc">Hand the device to the next player, then tap below to view their cards.</p>
+      <button type="button" class="go-btn" id="passGo">SHOW MY CARDS</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const COLORS = ['red', 'blue', 'green', 'yellow'];
+  const COLOR_HEX = { red: '#ef4444', blue: '#3b82f6', green: '#22c55e', yellow: '#facc15' };
+  const SYMBOLS = { skip: '⊘', reverse: '⇄', draw2: '+2', wild: 'WILD', wild4: '+4' };
+
+  let matchCfg = { players: 2, aiCount: 1, aiDiff: 'medium' };
+  let deck = [], discard = [], players = [], cur = 0, dir = 1, activeColor = 'red', over = false, busy = false;
+  let unoCalled = {}, multiHuman = false;
+
+  function makeDeck() {
+    const d = [];
+    for (const color of COLORS) {
+      d.push({ color, val: '0' });
+      for (let n = 1; n <= 9; n++) { d.push({ color, val: String(n) }); d.push({ color, val: String(n) }); }
+      for (const act of ['skip', 'reverse', 'draw2']) { d.push({ color, val: act }); d.push({ color, val: act }); }
+    }
+    for (let i = 0; i < 4; i++) { d.push({ color: 'wild', val: 'wild' }); d.push({ color: 'wild', val: 'wild4' }); }
+    for (let i = d.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [d[i], d[j]] = [d[j], d[i]];
+    }
+    return d;
+  }
+
+  function drawOne() {
+    if (!deck.length) {
+      if (discard.length <= 1) return null;
+      const top = discard.pop();
+      deck = discard.splice(0);
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      discard = [top];
+    }
+    return deck.pop();
+  }
+
+  function labelOf(card) {
+    return SYMBOLS[card.val] || card.val;
+  }
+
+  function canPlay(card) {
+    const top = discard[discard.length - 1];
+    if (card.color === 'wild') return true;
+    return card.color === activeColor || card.val === top.val;
+  }
+
+  function startMatch(cfg = matchCfg) {
+    matchCfg = { ...cfg };
+    const count = Math.max(2, Math.min(4, cfg.players || 2));
+    const aiCount = Math.min(count - 1, cfg.aiCount !== undefined ? cfg.aiCount : 1);
+    const humanCount = count - aiCount;
+    multiHuman = humanCount > 1;
+    deck = makeDeck();
+    players = Array.from({ length: count }, (_, i) => {
+      const isAI = i >= humanCount;
+      const hand = [];
+      for (let k = 0; k < 7; k++) hand.push(drawOne());
+      return { id: i, name: isAI ? (aiCount === 1 ? 'AI' : `AI ${i - humanCount + 1}`) : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`), isAI, hand };
+    });
+    let first = drawOne();
+    while (first.color === 'wild') { deck.unshift(first); first = drawOne(); }
+    discard = [first];
+    activeColor = first.color;
+    cur = 0; dir = 1; over = false; busy = false; unoCalled = {};
+    document.getElementById('wildModal').classList.add('hidden');
+    document.getElementById('passModal').classList.add('hidden');
+    if (window.ValixisShell) ValixisShell.hideResult();
+    setMsg(`${players[0].name}'s turn!`);
+    render();
+    if (window.gtag) gtag('event', 'uno_start', { count, aiCount, aiDiff: cfg.aiDiff });
+  }
+
+  function setMsg(t) {
+    document.getElementById('msgPill').textContent = t;
+  }
+
+  function renderCard(card, extraCls = '') {
+    const el = document.createElement('div');
+    const lbl = labelOf(card);
+    el.className = `u-card c-${card.color} ${card.color === 'wild' ? 'wild' : ''} ${extraCls}`;
+    el.innerHTML = `<span class="tl">${lbl}</span><span class="mid">${lbl}</span><span class="br">${lbl}</span>`;
+    return el;
+  }
+
+  function activeHumanIndex() {
+    if (!players[cur].isAI) return cur;
+    const firstHuman = players.findIndex((p) => !p.isAI);
+    return firstHuman >= 0 ? firstHuman : 0;
+  }
+
+  function render() {
+    const oppEl = document.getElementById('opponents');
+    oppEl.innerHTML = '';
+    const viewIdx = activeHumanIndex();
+    players.forEach((p, idx) => {
+      const pill = document.createElement('div');
+      pill.className = 'opp-pill' + (idx === cur ? ' active' : '');
+      pill.innerHTML = `<span>${p.name}</span><span class="opp-cnt">${p.hand.length}</span>${p.hand.length === 1 ? '<span class="uno-tag">UNO!</span>' : ''}`;
+      oppEl.appendChild(pill);
+    });
+
+    document.getElementById('dirPill').textContent = dir === 1 ? '↻ CLOCKWISE' : '↺ COUNTER-CW';
+
+    const top = discard[discard.length - 1];
+    const dCard = document.getElementById('discardCard');
+    dCard.className = `u-card c-${top.color} ${top.color === 'wild' ? 'wild' : ''}`;
+    const lbl = labelOf(top);
+    dCard.innerHTML = `<span class="tl">${lbl}</span><span class="mid">${lbl}</span><span class="br">${lbl}</span>`;
+    const ring = document.getElementById('discardRing');
+    ring.style.borderColor = COLOR_HEX[activeColor] || '#fff';
+    ring.style.boxShadow = `0 0 24px ${COLOR_HEX[activeColor] || '#fff'}66`;
+
+    const vp = players[viewIdx];
+    const myTurn = !over && !busy && cur === viewIdx && !vp.isAI;
+    document.getElementById('handOwner').textContent = `${vp.name}'S HAND`;
+    document.getElementById('handCount').textContent = `${vp.hand.length} CARDS`;
+
+    const unoBtn = document.getElementById('unoBtn');
+    unoBtn.classList.toggle('called', !!unoCalled[viewIdx]);
+
+    const handEl = document.getElementById('hand');
+    handEl.innerHTML = '';
+    vp.hand.forEach((card, ci) => {
+      const ok = myTurn && canPlay(card);
+      const cEl = renderCard(card, myTurn ? (ok ? 'playable' : 'dim') : '');
+      cEl.onclick = () => { if (ok) playCard(viewIdx, ci); };
+      handEl.appendChild(cEl);
+    });
+  }
+
+  function pickWildColor(p) {
+    if (p.isAI) {
+      const counts = { red: 0, blue: 0, green: 0, yellow: 0 };
+      p.hand.forEach((c) => { if (c.color !== 'wild') counts[c.color]++; });
+      return Promise.resolve(COLORS.reduce((a, b) => counts[b] > counts[a] ? b : a, 'red'));
+    }
+    return new Promise((resolve) => {
+      const modal = document.getElementById('wildModal');
+      modal.classList.remove('hidden');
+      modal.querySelectorAll('[data-col]').forEach((b) => {
+        b.onclick = () => {
+          modal.classList.add('hidden');
+          if (window.ValixisAudio) ValixisAudio.play('click');
+          resolve(b.dataset.col);
+        };
+      });
+    });
+  }
+
+  function stepIndex(steps = 1) {
+    return (cur + dir * steps + players.length * 4) % players.length;
+  }
+
+  async function playCard(pIdx, cardIdx) {
+    if (over || busy || pIdx !== cur) return;
+    const p = players[pIdx];
+    const card = p.hand[cardIdx];
+    if (!canPlay(card)) return;
+
+    busy = true;
+    p.hand.splice(cardIdx, 1);
+    discard.push(card);
+    if (window.ValixisAudio) ValixisAudio.play('flip');
+
+    if (p.hand.length === 1 && !unoCalled[pIdx]) {
+      if (p.isAI && (matchCfg.aiDiff !== 'basic' || Math.random() < 0.7)) {
+        unoCalled[pIdx] = true;
+      } else if (!p.isAI) {
+        // Penalty if player forgot to tap UNO! before playing down to 1 card
+        const pen1 = drawOne(), pen2 = drawOne();
+        if (pen1) p.hand.push(pen1);
+        if (pen2) p.hand.push(pen2);
+        setMsg(`${p.name} forgot UNO! (+2 penalty cards)`);
+      }
+    } else if (p.hand.length !== 1) {
+      unoCalled[pIdx] = false;
+    }
+
+    if (p.hand.length === 0) {
+      over = true; busy = false;
+      render();
+      if (window.ValixisShell) {
+        ValixisShell.showResult({
+          won: !p.isAI,
+          title: !p.isAI ? `${p.name} WINS UNO!` : `${p.name} WINS — YOU LOST!`,
+          subtitle: `${p.name} emptied their hand first!`,
+          stats: players.map((pl) => ({ label: pl.name, value: `${pl.hand.length} CARDS` })),
+          primaryLabel: 'PLAY AGAIN',
+          onPrimary: () => startMatch(matchCfg),
+          secondaryLabel: 'EXIT',
+          onSecondary: () => { window.location.href = '../'; }
+        });
+      }
+      return;
+    }
+
+    if (card.color === 'wild') {
+      activeColor = await pickWildColor(p);
+    } else {
+      activeColor = card.color;
+    }
+
+    let advance = 1;
+    if (card.val === 'reverse') {
+      if (players.length === 2) advance = 2;
+      else dir *= -1;
+      setMsg(`${p.name} played REVERSE!`);
+    } else if (card.val === 'skip') {
+      advance = 2;
+      setMsg(`${p.name} SKIPPED ${players[stepIndex(1)].name}!`);
+    } else if (card.val === 'draw2') {
+      const vic = players[stepIndex(1)];
+      for (let k = 0; k < 2; k++) { const c = drawOne(); if (c) vic.hand.push(c); }
+      advance = 2;
+      if (window.ValixisAudio) ValixisAudio.play('hit');
+      setMsg(`${p.name} hit ${vic.name} with +2!`);
+    } else if (card.val === 'wild4') {
+      const vic = players[stepIndex(1)];
+      for (let k = 0; k < 4; k++) { const c = drawOne(); if (c) vic.hand.push(c); }
+      advance = 2;
+      if (window.ValixisAudio) ValixisAudio.play('hit');
+      setMsg(`${p.name} hit ${vic.name} with WILD +4 (${activeColor.toUpperCase()})!`);
+    } else {
+      setMsg(`${p.name} played ${activeColor.toUpperCase()} ${labelOf(card)}`);
+    }
+
+    cur = stepIndex(advance);
+    busy = false;
+    await advanceTurnPrompt();
+  }
+
+  async function drawAction() {
+    if (over || busy) return;
+    const p = players[cur];
+    if (p.isAI) return;
+    const c = drawOne();
+    if (!c) return;
+    p.hand.push(c);
+    unoCalled[cur] = false;
+    if (window.ValixisAudio) ValixisAudio.play('move');
+    if (canPlay(c)) {
+      setMsg(`Drew ${c.color === 'wild' ? '' : c.color.toUpperCase() + ' '}${labelOf(c)} — tap it to play!`);
+      render();
+      return;
+    }
+    setMsg(`${p.name} drew a card. Next turn!`);
+    cur = stepIndex(1);
+    await advanceTurnPrompt();
+  }
+
+  function advanceTurnPrompt() {
+    if (over) return Promise.resolve();
+    const nextP = players[cur];
+    if (nextP.isAI) {
+      render();
+      setTimeout(aiTurn, 700);
+      return Promise.resolve();
+    }
+    if (multiHuman) {
+      render();
+      return new Promise((resolve) => {
+        const pm = document.getElementById('passModal');
+        document.getElementById('passTitle').textContent = `${nextP.name}'S TURN`;
+        document.getElementById('passDesc').textContent = `Pass the device to ${nextP.name}, then tap below to reveal cards.`;
+        pm.classList.remove('hidden');
+        document.getElementById('passGo').onclick = () => {
+          pm.classList.add('hidden');
+          render();
+          resolve();
+        };
+      });
+    }
+    render();
+    return Promise.resolve();
+  }
+
+  function aiTurn() {
+    if (over || busy || !players[cur].isAI) return;
+    const p = players[cur];
+    const playable = p.hand.map((c, i) => ({ c, i })).filter((x) => canPlay(x.c));
+    if (!playable.length) {
+      const drawn = drawOne();
+      if (drawn) {
+        p.hand.push(drawn);
+        if (canPlay(drawn)) {
+          setMsg(`${p.name} drew & played!`);
+          playCard(cur, p.hand.length - 1);
+          return;
+        }
+      }
+      setMsg(`${p.name} drew a card.`);
+      cur = stepIndex(1);
+      advanceTurnPrompt();
+      return;
+    }
+    let pick = playable[0];
+    if (matchCfg.aiDiff === 'basic') {
+      pick = playable[Math.floor(Math.random() * playable.length)];
+    } else if (matchCfg.aiDiff === 'medium') {
+      const nonWild = playable.filter((x) => x.c.color !== 'wild');
+      pick = nonWild.length ? nonWild[0] : playable[0];
+    } else {
+      const nextP = players[stepIndex(1)];
+      if (nextP.hand.length <= 3) {
+        const attack = playable.find((x) => ['wild4', 'draw2', 'skip', 'reverse'].includes(x.c.val));
+        if (attack) pick = attack;
+      } else {
+        const nonWild = playable.filter((x) => x.c.color !== 'wild');
+        if (nonWild.length) pick = nonWild[0];
+      }
+    }
+    playCard(cur, pick.i);
+  }
+
+  document.getElementById('drawDeck').onclick = drawAction;
+  document.getElementById('unoBtn').onclick = () => {
+    const idx = activeHumanIndex();
+    unoCalled[idx] = !unoCalled[idx];
+    if (window.ValixisAudio) ValixisAudio.play('collect');
+    render();
+  };
+  document.getElementById('newBtn').onclick = () => { if (window.ValixisShell) ValixisShell.openSetup(UNO_SETUP); };
+  window.UNO_START = startMatch;
+  startMatch(matchCfg);
+})();
+</script>
+<script src="../assets/js/valixis-arcade-shell.js"></script>
+<script>
+  var UNO_SETUP = {
+    minPlayers: 2, maxPlayers: 4, allowAI: true, defaultPlayers: 2, defaultAI: 1, aiDiff: 'medium',
+    onStart: function (c) { if (window.UNO_START) window.UNO_START(c); }
+  };
+  if (window.ValixisShell) ValixisShell.init({
+    gameId: 'uno-arena',
+    title: 'UNO Arena',
+    about: 'Match cards by color or number, play action cards, and empty your hand first!',
+    rules: [
+      'Tap any glowing card in your hand that matches the center card’s color, number, or symbol.',
+      'Use SKIP, REVERSE, +2, WILD, and WILD +4 to slow down rivals.',
+      'Tap UNO! before playing your second-to-last card, or you draw 2 penalty cards!'
+    ],
+    controls: 'Tap a glowing card to play it, or tap the UNO deck to draw.',
+    tips: 'Save your WILD and +4 cards for moments when you have no matching colors!',
+    setup: UNO_SETUP
+  });
+</script>
+</body>
+</html>

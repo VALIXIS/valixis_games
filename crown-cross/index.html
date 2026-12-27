@@ -316,7 +316,7 @@
     const STARTS = [0, 26, 13, 39];
     players = Array.from({ length: count }, (_, i) => {
       const isAI = i >= humanCount;
-      return { id: i, name: isAI ? `AI ${i - humanCount + 1}` : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`), isAI, color: COLORS[i], start: STARTS[i], toks: [-1,-1,-1,-1] };
+      return { id: i, name: isAI ? (aiCount === 1 ? 'AI' : `AI ${i - humanCount + 1}`) : (humanCount === 1 ? 'YOU' : `PLAYER ${i + 1}`), isAI, color: COLORS[i], start: STARTS[i], toks: [-1,-1,-1,-1] };
     });
     cur = 0; dice = null; over = false;
     document.getElementById('setupModal').classList.add('hidden');
