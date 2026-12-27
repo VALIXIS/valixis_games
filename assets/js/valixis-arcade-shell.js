@@ -49,7 +49,7 @@
 
   const GAME_THEMES = {
     'pulse-breaker': 'arcade', 'signal-dash': 'arcade', 'neon-snake': 'arcade',
-    'skyline-baron': 'board', 'ladders-of-fate': 'board', 'crown-cross': 'board', 'uno-arena': 'board',
+    'skyline-baron': 'board', 'ladders-of-fate': 'board', 'crown-cross': 'board', 'uno-arena': 'board', 'ludo-arena': 'board',
     'pebble-pit': 'board', 'dice-poker': 'board', 'nim-arena': 'board',
     'valixis-chess': 'tension', 'valixis-checkers': 'tension', 'reversi-flip': 'tension',
     'fleet-grid': 'tension', 'neon-mines': 'tension', 'master-code': 'tension',
@@ -163,7 +163,17 @@
         case 'drop': tone(260, 0.11, 'triangle', 0.095, 0, 130); break;
         case 'flip': tone(420, 0.08, 'sine', 0.08, 0, 660); break;
         case 'merge': tone(440, 0.08, 'triangle', 0.09); tone(660, 0.12, 'triangle', 0.085, 0.05); break;
-        case 'capture': tone(240, 0.15, 'sawtooth', 0.085, 0, 95); break;
+        case 'capture':
+          tone(260, 0.14, 'sawtooth', 0.09, 0, 90);
+          tone(180, 0.18, 'square', 0.06, 0.05, 65);
+          break;
+        case 'safe':
+          tone(587.33, 0.1, 'sine', 0.075);
+          tone(880, 0.15, 'triangle', 0.075, 0.06);
+          break;
+        case 'goal':
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.16, 'triangle', 0.095, i * 0.06));
+          break;
         case 'splash': tone(220, 0.14, 'sine', 0.08, 0, 110); tone(540, 0.06, 'sine', 0.04, 0.04, 240); break;
         case 'sink':
           tone(180, 0.28, 'sawtooth', 0.1, 0, 55);
