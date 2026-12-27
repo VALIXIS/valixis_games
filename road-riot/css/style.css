@@ -4103,22 +4103,62 @@ html, body {
 /* ========================================================= */
 .first-run-hint {
   position: fixed;
-  top: 76px;
+  bottom: calc(154px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: 30;
-  padding: 8px 16px;
+  padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(4, 12, 24, 0.88);
+  background: rgba(4, 12, 24, 0.90);
   border: 1px solid rgba(0, 217, 255, 0.55);
   color: #e2f9ff;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.8px;
+  letter-spacing: 0.7px;
   white-space: nowrap;
   pointer-events: none;
   animation: hintFade 3.6s ease forwards;
+}
+
+@media (max-width: 480px) {
+  /* Unobstructed portrait combat HUD: compact bottom speedometer, clear car & top stats */
+  #highway-spatial-radar {
+    display: none !important;
+  }
+  .hud-bottombar {
+    margin-bottom: calc(74px + env(safe-area-inset-bottom, 0px)) !important;
+    justify-content: flex-start !important;
+  }
+  .speed-panel {
+    min-width: 132px !important;
+    max-width: 148px !important;
+    padding: 6px 9px !important;
+    transform: none !important;
+  }
+  .speed-panel .shift-lights-row,
+  .speed-panel .speed-sub-mph,
+  .speed-panel .speed-bar-track,
+  .speed-panel .rpm-container,
+  .speed-panel .nitro-label-row {
+    display: none !important;
+  }
+  .speed-panel .nitro-container {
+    margin-top: 4px !important;
+  }
+  .speed-number {
+    font-size: 22px !important;
+  }
+  .gear-badge {
+    font-size: 9px !important;
+    padding: 2px 5px !important;
+  }
+  .first-run-hint {
+    top: 212px;
+    bottom: auto;
+    font-size: 9px;
+    padding: 6px 12px;
+  }
 }
 .first-run-hint .hint-mobile { display: none; }
 @media (max-width: 768px), (pointer: coarse) {

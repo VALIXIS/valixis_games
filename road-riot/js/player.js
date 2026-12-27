@@ -2,6 +2,62 @@
 import * as THREE from 'three';
 import { getTierConfig, createSurfaceMaterial, getSharedGlowTexture } from './perfConfig.js';
 
+// Shared low-poly Potato wedge supercar geometries (allocated once, 0 leak on Garage switch!)
+let _potatoCarGeos = null;
+function getPotatoCarGeos() {
+  if (_potatoCarGeos) return _potatoCarGeos;
+  // Sculpted exotic GT side profile (facing -Z in car local space after Y rotation)
+  const profile = new THREE.Shape();
+  profile.moveTo(-2.35, 0.22); // front splitter lip
+  profile.lineTo(-2.15, 0.44); // sharp nose cone
+  profile.lineTo(-1.05, 0.72); // sculpted hood slope
+  profile.lineTo(-0.20, 1.08); // raked windshield
+  profile.lineTo(0.85, 1.08);  // low roofline
+  profile.lineTo(1.75, 0.80);  // fastback engine deck
+  profile.lineTo(2.35, 0.72);  // rear deck lip
+  profile.lineTo(2.38, 0.30);  // diffuser tail
+  profile.lineTo(1.95, 0.22);  // underbody rear
+  profile.lineTo(-1.95, 0.22); // underbody flat floor
+  profile.closePath();
+
+  const bodyWidth = 2.02;
+  const bodyGeo = new THREE.ExtrudeGeometry(profile, {
+    depth: bodyWidth,
+    bevelEnabled: false,
+    steps: 1
+  });
+  bodyGeo.translate(0, 0, -bodyWidth / 2);
+  bodyGeo.rotateY(-Math.PI / 2); // Align profile +X -> +Z rear, -X -> -Z front
+
+  // Inset sleek cockpit glass canopy
+  const canopyShape = new THREE.Shape();
+  canopyShape.moveTo(-0.98, 0.72);
+  canopyShape.lineTo(-0.18, 1.11);
+  canopyShape.lineTo(0.82, 1.11);
+  canopyShape.lineTo(1.52, 0.82);
+  canopyShape.closePath();
+  const canopyWidth = 1.48;
+  const canopyGeo = new THREE.ExtrudeGeometry(canopyShape, {
+    depth: canopyWidth,
+    bevelEnabled: false,
+    steps: 1
+  });
+  canopyGeo.translate(0, 0, -canopyWidth / 2);
+  canopyGeo.rotateY(-Math.PI / 2);
+
+  // Rear GT carbon wing + full-width neon tailbar + angled LED headlight blades
+  const wingGeo = new THREE.BoxGeometry(2.08, 0.06, 0.36);
+  const tailBarGeo = new THREE.BoxGeometry(1.76, 0.08, 0.06);
+  const headBarGeo = new THREE.BoxGeometry(1.66, 0.07, 0.08);
+  const tireGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 10);
+  tireGeo.rotateZ(Math.PI / 2);
+  const rimGeo = new THREE.CylinderGeometry(0.24, 0.24, 0.295, 8);
+  rimGeo.rotateZ(Math.PI / 2);
+
+  _potatoCarGeos = { bodyGeo, canopyGeo, wingGeo, tailBarGeo, headBarGeo, tireGeo, rimGeo };
+  return _potatoCarGeos;
+}
+
 // Shared Pooled Static Geometries & Base Materials to eliminate GC memory leaks
 const SHARED_SKID_GEO = (() => {
   const g = new THREE.PlaneGeometry(0.34, 1.4);
@@ -12,13 +68,13 @@ const SHARED_SMOKE_GEO = new THREE.SphereGeometry(0.28, 6, 6);
 const SHARED_SKID_MAT = new THREE.MeshBasicMaterial({
   color: 0x05080e,
   transparent: true,
-  opacity: 0.6,
+  opacity: 0.48,
   depthWrite: false
 });
 const SHARED_SMOKE_MAT = new THREE.MeshBasicMaterial({
   color: 0x8899aa,
   transparent: true,
-  opacity: 0.4,
+  opacity: 0.34,
   depthWrite: false
 });
 
@@ -1081,9 +1137,9 @@ export class PlayerCar {
       return;
     }
 
-    // Potato PC / Budget Mobile: ultra-lightweight procedural supercar (< 600 tris, 0 MB download)
+    // Potato PC / Budget Mobile: sleek sculpted low-poly synthwave wedge hypercar (~420 tris, ~13 draws, 0 MB download)
     if (this.tierConfig.useLowPolyPlayer) {
-      this.carModel = this.buildProceduralSupercar();
+      this.carModel = this.buildLowPolyWedgeSupercar();
       this.attachLiveryDecals(this.carModel);
       this.chassis.add(this.carModel);
       return;
@@ -1428,6 +1484,66 @@ export class PlayerCar {
       halo.position.set(x, 0.68, 2.36);
       parentGroup.add(halo);
     });
+  }
+
+  buildLowPolyWedgeSupercar() {
+    const group = new THREE.Group();
+    group.name = 'PotatoWedgeHypercar';
+    const tier = this.tierConfig;
+    const geos = getPotatoCarGeos();
+
+    const bodyMat = createSurfaceMaterial(THREE, tier, { color: this.paintColor, roughness: 0.35, metalness: 0.6 });
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0x0a1c30, transparent: true, opacity: 0.85 });
+    const wingMat = createSurfaceMaterial(THREE, tier, { color: 0x151822, roughness: 0.5 });
+    const rubberMat = createSurfaceMaterial(THREE, tier, { color: 0x14171d, roughness: 0.9 });
+    const rimMat = createSurfaceMaterial(THREE, tier, { color: 0xcbd5e1, roughness: 0.25 });
+    const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1644 });
+    const headMat = new THREE.MeshBasicMaterial({ color: 0xc8f7ff });
+
+    // 1. Sleek extruded wedge GT monocoque
+    group.add(new THREE.Mesh(geos.bodyGeo, bodyMat));
+    // 2. Inset raked canopy glass
+    group.add(new THREE.Mesh(geos.canopyGeo, glassMat));
+    // 3. Elevated GT rear wing
+    const wing = new THREE.Mesh(geos.wingGeo, wingMat);
+    wing.position.set(0, 1.06, 2.08);
+    group.add(wing);
+    // 4. Full-width neon rear LED tailbar + angled LED headlight bar
+    const tailBar = new THREE.Mesh(geos.tailBarGeo, tailMat);
+    tailBar.position.set(0, 0.58, 2.38);
+    group.add(tailBar);
+    const headBar = new THREE.Mesh(geos.headBarGeo, headMat);
+    headBar.position.set(0, 0.42, -2.18);
+    group.add(headBar);
+
+    this.leftDoorGroup = null;
+    this.rightDoorGroup = null;
+    this.engineCoverGroup = null;
+    this.engineBayGroup = null;
+
+    // 5. Four properly tucked shared-geometry wheels flush inside fenders
+    const makeWheel = () => {
+      const wg = new THREE.Group();
+      wg.add(new THREE.Mesh(geos.tireGeo, rubberMat));
+      wg.add(new THREE.Mesh(geos.rimGeo, rimMat));
+      return wg;
+    };
+    const positions = [
+      ['fl', -0.96, 0.38, -1.28],
+      ['fr', 0.96, 0.38, -1.28],
+      ['rl', -0.96, 0.38, 1.32],
+      ['rr', 0.96, 0.38, 1.32]
+    ];
+    for (let i = 0; i < positions.length; i++) {
+      const [key, x, y, z] = positions[i];
+      const pivot = new THREE.Group();
+      pivot.position.set(x, y, z);
+      pivot.add(makeWheel());
+      this.wheels[key] = pivot;
+      group.add(pivot);
+    }
+
+    return group;
   }
 
   buildProceduralSupercar() {
@@ -2457,13 +2573,13 @@ export class PlayerCar {
     if (this.skidMarks.length >= cap) {
       const oldest = this.skidMarks.shift();
       oldest.mesh.position.set(x, 0.02, z);
-      oldest.mesh.material.opacity = 0.6;
+      oldest.mesh.scale.set(1, 1, 1);
       oldest.life = 3.0;
       this.skidMarks.push(oldest);
       return;
     }
-    const markMat = SHARED_SKID_MAT.clone();
-    const mark = new THREE.Mesh(SHARED_SKID_GEO, markMat);
+    // Reuse shared material directly — zero material cloning or shader recompiles!
+    const mark = new THREE.Mesh(SHARED_SKID_GEO, SHARED_SKID_MAT);
     mark.position.set(x, 0.02, z);
     this.scene.add(mark);
     this.skidMarks.push({ mesh: mark, life: 3.0 });
@@ -2477,14 +2593,13 @@ export class PlayerCar {
       oldest.mesh.position.copy(pos);
       oldest.mesh.position.y += 0.25;
       oldest.mesh.scale.set(1, 1, 1);
-      oldest.mesh.material.opacity = 0.4;
       oldest.vel.set((Math.random() - 0.5) * 1.5, 0.8 + Math.random() * 1.2, 2.5);
       oldest.life = 0.6;
       this.smokeParticles.push(oldest);
       return;
     }
-    const mat = SHARED_SMOKE_MAT.clone();
-    const mesh = new THREE.Mesh(SHARED_SMOKE_GEO, mat);
+    // Reuse shared material directly — zero material cloning or shader recompiles!
+    const mesh = new THREE.Mesh(SHARED_SMOKE_GEO, SHARED_SMOKE_MAT);
     mesh.position.copy(pos);
     mesh.position.y += 0.25;
     this.scene.add(mesh);
@@ -2733,29 +2848,28 @@ export class PlayerCar {
       });
     }
 
-    // Update & Fade Skid Marks with Memory Cleanup
+    // Update & Fade Skid Marks (zero material disposal — shared material!)
     for (let i = this.skidMarks.length - 1; i >= 0; i--) {
       const s = this.skidMarks[i];
       s.life -= dt;
       s.mesh.position.z += this.speed * dt; // Scrolls back with road
-      s.mesh.material.opacity = Math.max(0, (s.life / 3.0) * 0.6);
+      const ratio = Math.max(0.05, s.life / 3.0);
+      s.mesh.scale.set(ratio, 1, 1);
       if (s.life <= 0 || s.mesh.position.z > 22) {
         this.scene.remove(s.mesh);
-        if (s.mesh.material) s.mesh.material.dispose();
         this.skidMarks.splice(i, 1);
       }
     }
 
-    // Update Smoke Particles with Memory Cleanup
+    // Update Smoke Particles (zero material disposal — shared material!)
     for (let i = this.smokeParticles.length - 1; i >= 0; i--) {
       const p = this.smokeParticles[i];
       p.life -= dt;
       p.mesh.position.addScaledVector(p.vel, dt);
-      p.mesh.scale.multiplyScalar(1.05);
-      p.mesh.material.opacity = Math.max(0, (p.life / p.maxLife) * 0.4);
+      const shrink = Math.max(0.05, (p.life / p.maxLife) * 1.4);
+      p.mesh.scale.setScalar(shrink);
       if (p.life <= 0) {
         this.scene.remove(p.mesh);
-        if (p.mesh.material) p.mesh.material.dispose();
         this.smokeParticles.splice(i, 1);
       }
     }

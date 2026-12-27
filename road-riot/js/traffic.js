@@ -25,6 +25,43 @@ export function calculateVehicleLod(distToPlayer, threshold = 75) {
   return Math.abs(distToPlayer) > threshold ? 'far' : 'near';
 }
 
+// Shared static low-poly traffic & obstacle/collectible geometries/materials (zero per-spawn allocs!)
+const SHARED_TRAFFIC_DARK_MAT = new THREE.MeshBasicMaterial({ color: 0x111622 });
+const SHARED_LOWPOLY_GEOS = {
+  tank: (() => { const g = new THREE.CylinderGeometry(1.0, 1.0, 6.4, 8); g.rotateX(Math.PI / 2); return g; })(),
+  tankCab: new THREE.BoxGeometry(2.3, 1.8, 2.5),
+  trailer: new THREE.BoxGeometry(2.4, 2.4, 6.0),
+  truckCab: new THREE.BoxGeometry(2.3, 1.8, 2.4),
+  carChassis: new THREE.BoxGeometry(2.2, 0.55, 4.4),
+  carCabin: new THREE.BoxGeometry(1.6, 0.52, 2.1),
+  barrel: new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10),
+  barrelStripe: new THREE.CylinderGeometry(0.39, 0.39, 0.25, 10),
+  barrier: new THREE.BoxGeometry(3.2, 0.8, 0.3),
+  barrierStripe: new THREE.BoxGeometry(0.35, 0.82, 0.32),
+  spikeBase: new THREE.BoxGeometry(3.6, 0.06, 0.5),
+  spikeCone: new THREE.ConeGeometry(0.06, 0.22, 6),
+  coin: (() => { const g = new THREE.CylinderGeometry(0.7, 0.7, 0.16, 12); g.rotateX(Math.PI / 2); return g; })(),
+  collectibleRing: (() => { const g = new THREE.RingGeometry(0.9, 1.05, 16); g.rotateX(Math.PI / 2); return g; })()
+};
+const SHARED_OBSTACLE_MATS = {
+  barrel: new THREE.MeshBasicMaterial({ color: 0xff6600 }),
+  white: new THREE.MeshBasicMaterial({ color: 0xffffff }),
+  barrier: new THREE.MeshBasicMaterial({ color: 0xff5500 }),
+  strip: new THREE.MeshBasicMaterial({ color: 0x1e293b }),
+  spike: new THREE.MeshBasicMaterial({ color: 0xff0033 }),
+  coin: new THREE.MeshBasicMaterial({ color: 0xffcc22 }),
+  collectibleRing: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+};
+const _lowPolyBodyMats = new Map();
+function getLowPolyBodyMat(color) {
+  let m = _lowPolyBodyMats.get(color);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color });
+    _lowPolyBodyMats.set(color, m);
+  }
+  return m;
+}
+
 /**
  * Builds ultra-lightweight low-poly hull geometry for distant traffic entities.
  * Eliminates wheels, rims, headlights, taillights, dynamic shadows, and sub-mesh traversals.
@@ -33,42 +70,33 @@ export function buildLowPolyVehicleMesh(type, color = 0x3366cc, isTruck = false,
   const group = new THREE.Group();
   group.name = 'lodFarGroup';
 
-  const bodyMat = new THREE.MeshBasicMaterial({ color });
-  const darkMat = new THREE.MeshBasicMaterial({ color: 0x111622 });
+  const bodyMat = getLowPolyBodyMat(color);
 
   if (isTanker) {
-    const tank = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 6.4, 8), bodyMat);
-    tank.rotation.x = Math.PI / 2;
+    const tank = new THREE.Mesh(SHARED_LOWPOLY_GEOS.tank, bodyMat);
     tank.position.set(0, 1.4, -0.6);
     group.add(tank);
 
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.8, 2.5), darkMat);
+    const cab = new THREE.Mesh(SHARED_LOWPOLY_GEOS.tankCab, SHARED_TRAFFIC_DARK_MAT);
     cab.position.set(0, 1.1, 2.8);
     group.add(cab);
   } else if (isTruck) {
-    const trailer = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 6.0), bodyMat);
+    const trailer = new THREE.Mesh(SHARED_LOWPOLY_GEOS.trailer, bodyMat);
     trailer.position.set(0, 1.4, -0.8);
     group.add(trailer);
 
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.8, 2.4), darkMat);
+    const cab = new THREE.Mesh(SHARED_LOWPOLY_GEOS.truckCab, SHARED_TRAFFIC_DARK_MAT);
     cab.position.set(0, 1.1, 2.8);
     group.add(cab);
   } else {
-    const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 4.4), bodyMat);
+    const chassis = new THREE.Mesh(SHARED_LOWPOLY_GEOS.carChassis, bodyMat);
     chassis.position.y = 0.5;
     group.add(chassis);
 
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.52, 2.1), darkMat);
+    const cabin = new THREE.Mesh(SHARED_LOWPOLY_GEOS.carCabin, SHARED_TRAFFIC_DARK_MAT);
     cabin.position.set(0, 0.96, 0.1);
     group.add(cabin);
   }
-
-  group.traverse(node => {
-    if (node.isMesh) {
-      node.castShadow = false;
-      node.receiveShadow = false;
-    }
-  });
 
   return group;
 }
@@ -475,8 +503,8 @@ export class TrafficManager {
     this.collectibles = [];
     this.particles = [];
 
-    this.trafficTimer = 2.2;
-    this.obstacleTimer = 4.0;
+    this.trafficTimer = 2.6;
+    this.obstacleTimer = 5.0; // Hero first-400m grace window
     this.collectibleTimer = 2.0;
     this.roadblockTimer = 14.0;
   }
@@ -1144,17 +1172,14 @@ export class TrafficManager {
     let isBarrier = false;
 
     if (roll < 0.25) {
-      // Police Spike Strip
+      // Police Spike Strip (shared geometries & materials)
       isSpike = true;
-      const stripMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.9 });
-      const spikeMat = new THREE.MeshBasicMaterial({ color: 0xff0033 });
-
-      const base = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.06, 0.5), stripMat);
+      const base = new THREE.Mesh(SHARED_LOWPOLY_GEOS.spikeBase, SHARED_OBSTACLE_MATS.strip);
       base.position.y = 0.04;
       mesh.add(base);
 
-      for (let x = -1.6; x <= 1.6; x += 0.35) {
-        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.22, 6), spikeMat);
+      for (let x = -1.6; x <= 1.6; x += 0.45) {
+        const spike = new THREE.Mesh(SHARED_LOWPOLY_GEOS.spikeCone, SHARED_OBSTACLE_MATS.spike);
         spike.position.set(x, 0.16, 0);
         mesh.add(spike);
       }
@@ -1179,13 +1204,11 @@ export class TrafficManager {
           mesh.add(c);
         });
       } else {
-        const barrelMat = new THREE.MeshStandardMaterial({ color: 0xff6600, roughness: 0.5 });
-        const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
         [-0.8, 0.8].forEach(x => {
-          const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.1, 12), barrelMat);
+          const barrel = new THREE.Mesh(SHARED_LOWPOLY_GEOS.barrel, SHARED_OBSTACLE_MATS.barrel);
           barrel.position.set(x, 0.55, 0);
           mesh.add(barrel);
-          const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.25, 12), stripeMat);
+          const stripe = new THREE.Mesh(SHARED_LOWPOLY_GEOS.barrelStripe, SHARED_OBSTACLE_MATS.white);
           stripe.position.set(x, 0.65, 0);
           mesh.add(stripe);
         });
@@ -1208,18 +1231,12 @@ export class TrafficManager {
         });
         mesh.add(b);
       } else {
-        const bar = new THREE.Mesh(
-          new THREE.BoxGeometry(3.2, 0.8, 0.3),
-          new THREE.MeshStandardMaterial({ color: 0xff5500, roughness: 0.7 })
-        );
+        const bar = new THREE.Mesh(SHARED_LOWPOLY_GEOS.barrier, SHARED_OBSTACLE_MATS.barrier);
         bar.position.y = 0.5;
         mesh.add(bar);
 
         [-1.0, 0, 1.0].forEach(x => {
-          const stripe = new THREE.Mesh(
-            new THREE.BoxGeometry(0.35, 0.82, 0.32),
-            new THREE.MeshBasicMaterial({ color: 0xffffff })
-          );
+          const stripe = new THREE.Mesh(SHARED_LOWPOLY_GEOS.barrierStripe, SHARED_OBSTACLE_MATS.white);
           stripe.position.set(x, 0.5, 0);
           stripe.rotation.z = 0.4;
           mesh.add(stripe);
@@ -1375,16 +1392,7 @@ export class TrafficManager {
         });
         group.add(c);
       } else {
-        const coinGeo = new THREE.CylinderGeometry(0.7, 0.7, 0.16, 20);
-        coinGeo.rotateX(Math.PI / 2);
-        const coinMat = new THREE.MeshStandardMaterial({
-          color: 0xffb800,
-          emissive: 0xff9900,
-          emissiveIntensity: 0.5,
-          metalness: 0.95,
-          roughness: 0.15
-        });
-        const coin = new THREE.Mesh(coinGeo, coinMat);
+        const coin = new THREE.Mesh(SHARED_LOWPOLY_GEOS.coin, SHARED_OBSTACLE_MATS.coin);
         group.add(coin);
       }
     } else if (type === 'nitro') {
@@ -1545,11 +1553,7 @@ export class TrafficManager {
       group.add(crossV);
     }
 
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.9, 1.05, 24),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
-    );
-    ring.rotation.x = Math.PI / 2;
+    const ring = new THREE.Mesh(SHARED_LOWPOLY_GEOS.collectibleRing, SHARED_OBSTACLE_MATS.collectibleRing);
     ring.position.y = -0.6;
     group.add(ring);
 

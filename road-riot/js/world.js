@@ -586,19 +586,34 @@ export class WorldManager {
 
     const dashX1 = Math.round((7.5 / 21) * 512);
     const dashX2 = Math.round((13.5 / 21) * 512);
-    if (this.tierConfig.id !== 'potato') {
-      rctx.shadowColor = '#00f0ff';
-      rctx.shadowBlur = 5;
-    }
-    rctx.fillStyle = '#00d9ff';
+    // Subtle shoulder vignette baked once (0 extra draw calls!) for stronger speed & depth contrast
+    const shoulderGrad = rctx.createLinearGradient(0, 0, 512, 0);
+    shoulderGrad.addColorStop(0, 'rgba(255, 42, 133, 0.22)');
+    shoulderGrad.addColorStop(0.14, 'rgba(0, 0, 0, 0)');
+    shoulderGrad.addColorStop(0.5, 'rgba(0, 217, 255, 0.04)');
+    shoulderGrad.addColorStop(0.86, 'rgba(0, 0, 0, 0)');
+    shoulderGrad.addColorStop(1, 'rgba(0, 217, 255, 0.22)');
+    rctx.fillStyle = shoulderGrad;
+    rctx.fillRect(0, 0, 512, 256);
+
+    // Subtle crisp glow border via layered rect (no expensive shadowBlur)
+    rctx.fillStyle = 'rgba(0, 240, 255, 0.26)';
+    [dashX1, dashX2].forEach(dx => {
+      rctx.fillRect(dx - 6, 22, 12, 76);
+      rctx.fillRect(dx - 6, 152, 12, 76);
+    });
+    rctx.fillStyle = '#00e5ff';
     [dashX1, dashX2].forEach(dx => {
       rctx.fillRect(dx - 3, 25, 6, 70);
       rctx.fillRect(dx - 3, 155, 6, 70);
     });
 
-    rctx.shadowBlur = 0;
+    rctx.fillStyle = 'rgba(255, 42, 133, 0.35)';
+    rctx.fillRect(2, 0, 12, 256);
     rctx.fillStyle = '#ff2a85';
     rctx.fillRect(5, 0, 4, 256);
+    rctx.fillStyle = 'rgba(0, 217, 255, 0.35)';
+    rctx.fillRect(498, 0, 12, 256);
     rctx.fillStyle = '#00d9ff';
     rctx.fillRect(503, 0, 4, 256);
 
@@ -822,9 +837,12 @@ export class WorldManager {
   }
 
   initEnvironmentMap(renderer, horizonHex = 0xd94b76, topHex = 0x061126) {
-    if (!renderer) return;
+    if (!renderer || !this.tierConfig?.pmrem) return;
+    let pmrem = null;
+    const tempGeos = [];
+    const tempMats = [];
     try {
-      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem = new THREE.PMREMGenerator(renderer);
       pmrem.compileEquirectangularShader();
 
       const envScene = new THREE.Scene();
@@ -855,6 +873,8 @@ export class WorldManager {
           }
         `
       });
+      tempGeos.push(skyGeo);
+      tempMats.push(skyMat);
       envScene.add(new THREE.Mesh(skyGeo, skyMat));
 
       // Specular High-Luminance Neon Billboard Accents
@@ -863,20 +883,28 @@ export class WorldManager {
         { c: 0xff2a85, p: [40, 22, -60] },
         { c: 0xffea00, p: [0, 38, 45] }
       ];
+      const nbGeo = new THREE.BoxGeometry(26, 10, 2);
+      tempGeos.push(nbGeo);
       neonBillboards.forEach(nb => {
-        const mesh = new THREE.Mesh(
-          new THREE.BoxGeometry(26, 10, 2),
-          new THREE.MeshBasicMaterial({ color: nb.c })
-        );
+        const nbMat = new THREE.MeshBasicMaterial({ color: nb.c });
+        tempMats.push(nbMat);
+        const mesh = new THREE.Mesh(nbGeo, nbMat);
         mesh.position.set(...nb.p);
         envScene.add(mesh);
       });
 
+      if (this.scene.environment && typeof this.scene.environment.dispose === 'function') {
+        this.scene.environment.dispose();
+        this.scene.environment = null;
+      }
       const envMap = pmrem.fromScene(envScene).texture;
       this.scene.environment = envMap;
-      pmrem.dispose();
     } catch (e) {
       console.warn('Environment map generation failed:', e);
+    } finally {
+      for (let i = 0; i < tempGeos.length; i++) tempGeos[i].dispose();
+      for (let i = 0; i < tempMats.length; i++) tempMats[i].dispose();
+      if (pmrem) pmrem.dispose();
     }
   }
 
@@ -1149,7 +1177,7 @@ export class WorldManager {
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('none');
       this.targetWetness = 0.0;
-      if (this.renderer) this.initEnvironmentMap(this.renderer, 0xffaa33, 0x1a0826);
+      if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0xffaa33, 0x1a0826);
     } else if (biomeId === 'neotokyo') {
       // Neo-Tokyo Rain: Moody teal and violet skyline, rainy atmosphere
       this.skyMat.uniforms.topColor.value.setHex(0x020712);
@@ -1162,7 +1190,7 @@ export class WorldManager {
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('rain');
       this.targetWetness = 1.0;
-      if (this.renderer) this.initEnvironmentMap(this.renderer, 0x00d9ff, 0x020712);
+      if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0x00d9ff, 0x020712);
     } else if (biomeId === 'arctic') {
       // Arctic Frostway: Polar ice horizon, pale frost sun, swirling blizzard
       this.skyMat.uniforms.topColor.value.setHex(0x040e1c);
@@ -1175,7 +1203,7 @@ export class WorldManager {
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('snow');
       this.targetWetness = 0.0;
-      if (this.renderer) this.initEnvironmentMap(this.renderer, 0x8ce2ff, 0x040e1c);
+      if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0x8ce2ff, 0x040e1c);
     } else {
       // Midnight Metropolis (Default night sky with circular stars)
       this.skyMat.uniforms.topColor.value.setHex(0x050c1e);
@@ -1188,7 +1216,7 @@ export class WorldManager {
       if (this.stars) this.stars.visible = true;
       this.setWeatherType('none');
       this.targetWetness = 0.0;
-      if (this.renderer) this.initEnvironmentMap(this.renderer, 0xd94b76, 0x050c1e);
+      if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0xd94b76, 0x050c1e);
     }
   }
 
@@ -2495,9 +2523,13 @@ export class WorldManager {
       seg.position.z += speed * dt;
       if (seg.position.z > this.segmentLength) {
         seg.position.z -= trackTotalLength;
-        // Reset interactive triggers for recycled segment
-        this.jumpRamps.forEach(r => { if (r.parent === seg) r.triggered = false; });
-        this.speedPanels.forEach(p => { if (p.parent === seg) p.triggered = false; });
+        // Reset interactive triggers for recycled segment (zero closure allocations)
+        for (let j = 0; j < this.jumpRamps.length; j++) {
+          if (this.jumpRamps[j].parent === seg) this.jumpRamps[j].triggered = false;
+        }
+        for (let j = 0; j < this.speedPanels.length; j++) {
+          if (this.speedPanels[j].parent === seg) this.speedPanels[j].triggered = false;
+        }
       }
     }
     if (this.tierConfig.instancedWorld) {

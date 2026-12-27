@@ -3699,6 +3699,51 @@ test('Public Launch: manifest.json, sw.js exist and duplicate dead assets are de
   assert.ok(!fs.existsSync('road-riot/assets/audio/engine.ogg'));
 });
 
+test('Perfection Pass: Potato wedge hypercar is low-poly with shared wheel geometries', () => {
+  const p = new PlayerCar(new THREE.Scene(), {}, 'potato');
+  assert.equal(p.carModel.name, 'PotatoWedgeHypercar');
+  let tris = 0;
+  p.carModel.traverse(n => {
+    if (n.isMesh && n.geometry) {
+      const idx = n.geometry.index;
+      tris += idx ? idx.count / 3 : n.geometry.attributes.position.count / 3;
+    }
+  });
+  assert.ok(tris > 50 && tris <= 600, `Expected 50 < tris <= 600, got ${tris}`);
+  assert.equal(
+    p.wheels.fl.children[0].children[0].geometry,
+    p.wheels.rr.children[0].children[0].geometry,
+    'Wheel tire geometries must be shared across all 4 wheels'
+  );
+});
+
+test('Perfection Pass: skid marks & smoke share materials without cloning', () => {
+  const p = new PlayerCar(new THREE.Scene(), {}, 'mid');
+  p.spawnSkidMark(0, -10);
+  p.spawnSkidMark(0, -12);
+  assert.equal(p.skidMarks[0].mesh.material, p.skidMarks[1].mesh.material, 'Skid marks must reuse shared material');
+  p.spawnSmokeParticle(new THREE.Vector3(0, 0, -8));
+  p.spawnSmokeParticle(new THREE.Vector3(0, 0, -9));
+  assert.equal(p.smokeParticles[0].mesh.material, p.smokeParticles[1].mesh.material, 'Smoke puffs must reuse shared material');
+});
+
+test('Perfection Pass: buildLowPolyVehicleMesh reuses shared geometries & materials', () => {
+  const a = buildLowPolyVehicleMesh('sports', 0x00d9ff, false, false);
+  const b = buildLowPolyVehicleMesh('sports', 0x00d9ff, false, false);
+  assert.equal(a.children[0].geometry, b.children[0].geometry);
+  assert.equal(a.children[0].material, b.children[0].material);
+  assert.equal(a.children[1].material, b.children[1].material);
+});
+
+test('Perfection Pass: legacy shop.js and shop.css removed and world PMREM guarded', () => {
+  assert.ok(!fs.existsSync('road-riot/js/shop.js'));
+  assert.ok(!fs.existsSync('road-riot/css/shop.css'));
+  const worldSrc = fs.readFileSync('road-riot/js/world.js', 'utf8');
+  assert.ok(worldSrc.includes('if (!renderer || !this.tierConfig?.pmrem) return;'));
+  const gameSrc = fs.readFileSync('road-riot/js/game.js', 'utf8');
+  assert.ok(!gameSrc.includes('setInterval('), 'No setInterval leaks allowed in game.js');
+});
+
 
 
 
