@@ -123,6 +123,35 @@ export class DungeonView{
     }
    }
   }
+  // Worlds 5–8 bespoke InstancedMesh landmarks (1 draw call per world, placed clear of combat lanes & doors).
+  const cornerSpots=[[-10.2,-10.2],[10.2,-10.2],[-10.2,10.2],[10.2,10.2],[-6.2,-10.2],[6.2,-10.2],[-6.2,10.2],[6.2,10.2]];
+  const worldConfigs=[
+   {geo:new T.CylinderGeometry(.18,.44,2.2,4),mat:new T.MeshStandardMaterial({color:0xd8a84e,roughness:.72,metalness:.22}),y:1.1,tilt:0,spin:Math.PI/4}, // 4: Sunscorched Necropolis obelisks
+   {geo:new T.ConeGeometry(.34,1.95,5),mat:new T.MeshStandardMaterial({color:0x7dd3fc,emissive:0x0c4a6e,emissiveIntensity:.35,roughness:.22,metalness:.35}),y:.95,tilt:.14,spin:.3}, // 5: Rimebound Belfry frost spires
+   {geo:new T.BoxGeometry(.95,.72,.58),mat:new T.MeshStandardMaterial({color:0x52312a,emissive:0x7c2d12,emissiveIntensity:.28,roughness:.45,metalness:.65}),y:.36,tilt:0,spin:.5}, // 6: Sanguine Foundry forged anvils
+   {geo:new T.OctahedronGeometry(.44,0),mat:new T.MeshStandardMaterial({color:0xe9d5ff,emissive:0x6d28d9,emissiveIntensity:.5,roughness:.2,metalness:.6}),y:1.35,tilt:.28,spin:.6}, // 7: Shattered Crown monolith shards
+  ];
+  const wd=new T.Object3D();
+  for(const cfg of worldConfigs){
+   const g=new T.Group();this.root.add(g);this.regionProps.push(g);
+   const count=ROOMS.length*cornerSpots.length;
+   const inst=new T.InstancedMesh(cfg.geo,cfg.mat,count);
+   let idx=0;
+   for(const room of ROOMS){
+    for(let s=0;s<cornerSpots.length;s++){
+     const [ox,oz]=cornerSpots[s];
+     wd.position.set(room.x+ox,cfg.y+(s%2)*.14,room.z+oz);
+     wd.rotation.set(cfg.tilt*(s%2?1:-1),cfg.spin*s,cfg.tilt*(s%3-1)*.5);
+     const sc=0.82+(s%3)*0.16;
+     wd.scale.set(sc,sc*(1+(s%2)*.18),sc);
+     wd.updateMatrix();
+     inst.setMatrixAt(idx++,wd.matrix);
+    }
+   }
+   inst.instanceMatrix.needsUpdate=true;
+   g.add(inst);
+   g.visible=false;
+  }
 
   // Floating celestial columns for Biome 4 (The Void Citadel)
   this.celestialColumns=[];
@@ -237,7 +266,7 @@ export class DungeonView{
  }
  update(player,time,biome,reduced,bossActive=false,bossPhase=1,highVisuals=false){
   const bIdx=biome%8;
-  this.regionProps.forEach((g,i)=>g.visible=i===bIdx||(bIdx>=4&&i===(bIdx%3)));
+  this.regionProps.forEach((g,i)=>g.visible=i===bIdx);
   this.cloth.color.setHex([0x62302d,0x345957,0x515737,0x3b185f,0x8a6128,0x356482,0x7d2c20,0x4c3682][bIdx]||0x3b185f);
   const abbotTones=[0xff4411,0x2288ff,0xaa22ff];
   const tones=[0xffaf62,0x99c9c3,0xb4c38a,0xa78bfa,0xf5b951,0x8ad0f0,0xeb6a42,0xc8b8ff];
@@ -333,6 +362,9 @@ export class DungeonView{
   if(this.gravityWellGroup)this.gravityWellGroup.visible=isVoid;
   if(isVoid){
    this.celestialColumns.forEach(c=>{
+    const near=Math.hypot(player.x-c.baseX,player.z-c.baseZ)<45;
+    c.group.visible=near;
+    if(!near)return;
     c.group.position.y=1.8+Math.sin(time*1.5+c.offset)*0.22;
     c.crystal.rotation.y=time*0.8+c.offset;
     c.ring.rotation.z=time*1.2+c.offset;

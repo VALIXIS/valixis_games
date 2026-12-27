@@ -3224,3 +3224,19 @@ test('Batch A: 8-World + Rift Loop 1 soak keeps arrays strictly bounded with zer
   }
   assert(g.cycle >= 1, 'Completed 8 worlds and entered Rift Loop 1');
 });
+
+test('Batch B: Worlds 5–8 have distinct bespoke InstancedMesh landmark groups & Void columns cull by distance', () => {
+  const s = new THREE.Scene();
+  const dv = new DungeonView(s);
+  assert.equal(dv.regionProps.length, 8, 'All 8 worlds own distinct regionProps landmark groups');
+  for (let b = 0; b < 8; b++) {
+    dv.update({ x: 0, z: 0 }, 1.0, b, false, false, 1, false);
+    assert.equal(dv.regionProps[b].visible, true, `World ${b + 1} landmark group visible`);
+    assert.equal(dv.regionProps.filter(g => g.visible).length, 1, `Only World ${b + 1} landmark group active`);
+  }
+  // Void Citadel celestial columns beyond 45m are culled
+  dv.update({ x: 0, z: 0 }, 1.0, 3, false, false, 1, false);
+  const farCol = dv.celestialColumns.find(c => Math.hypot(c.baseX, c.baseZ) >= 45);
+  assert(farCol, 'Exists at least one Void column >= 45m from center');
+  assert.equal(farCol.group.visible, false, 'Far Void column culled cleanly');
+});
