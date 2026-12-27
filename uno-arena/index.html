@@ -34,7 +34,10 @@
 
     main { max-width: 920px; margin: 0 auto; padding: 6px 12px; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
     .opponents { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
-    .opp-pill { display: flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 12px; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.18); font: 800 11px/1 ui-monospace, monospace; transition: all .2s; }
+    .opp-pill { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 14px; background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.18); font: 800 11px/1 ui-monospace, monospace; transition: all .2s; }
+    .opp-top { display: flex; align-items: center; gap: 7px; }
+    .opp-backs { display: flex; align-items: center; justify-content: center; height: 28px; padding-left: 8px; }
+    .opp-back { width: 19px; height: 27px; margin-left: -9px; border-radius: 4px; background: linear-gradient(145deg, #31105e, #0d061c); border: 1.5px solid #c084fc; box-shadow: -2px 2px 5px rgba(0,0,0,0.5); display: grid; place-items: center; font: 900 6px/1 ui-monospace, monospace; color: #ffe600; }
     .opp-pill.active { border-color: #ffe600; background: linear-gradient(135deg, rgba(255,230,0,0.22), rgba(255,46,99,0.18)); box-shadow: 0 0 22px rgba(255,230,0,0.4); transform: translateY(-2px); }
     .opp-cnt { padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,0.5); color: #00e5ff; font-size: 11px; }
     .uno-tag { background: #ff2e63; color: #fff; padding: 2px 6px; border-radius: 6px; font-size: 9px; box-shadow: 0 0 10px #ff2e63; animation: pulseUno 1s infinite; }
@@ -311,7 +314,12 @@
     players.forEach((p, idx) => {
       const pill = document.createElement('div');
       pill.className = 'opp-pill' + (idx === cur ? ' active' : '');
-      pill.innerHTML = `<span>${p.name}</span><span class="opp-cnt">${p.hand.length}</span>${p.hand.length === 1 ? '<span class="uno-tag">UNO!</span>' : ''}`;
+      const showBacks = idx !== viewIdx;
+      const shownCount = Math.min(10, p.hand.length);
+      const backsHtml = showBacks
+        ? `<div class="opp-backs">${Array.from({ length: shownCount }, () => '<div class="opp-back">UNO</div>').join('')}</div>`
+        : '';
+      pill.innerHTML = `<div class="opp-top"><span>${p.name}</span><span class="opp-cnt">${p.hand.length}</span>${p.hand.length === 1 ? '<span class="uno-tag">UNO!</span>' : ''}</div>${backsHtml}`;
       oppEl.appendChild(pill);
     });
 
