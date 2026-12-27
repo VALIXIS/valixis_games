@@ -94,6 +94,8 @@
     .action-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
     .action-pop b { display: block; font: 900 22px/1.1 system-ui, sans-serif; color: #facc15; letter-spacing: 1px; margin-bottom: 4px; }
     .action-pop span { font: 700 12px/1.3 ui-monospace, monospace; color: #f8fafc; }
+    .hint-pulse { animation: hintGlow 1s ease-in-out infinite !important; border-color: #00e5ff !important; }
+    @keyframes hintGlow { 0%,100% { box-shadow: 0 0 14px #00e5ff; transform: translateY(-8px) scale(1.03); } 50% { box-shadow: 0 0 28px #ffe600; transform: translateY(-12px) scale(1.07); } }
 
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
@@ -159,7 +161,36 @@
 
   let matchCfg = { players: 2, aiCount: 1, aiDiff: 'medium' };
   let deck = [], discard = [], players = [], cur = 0, dir = 1, activeColor = 'red', over = false, busy = false;
-  let unoCalled = {}, multiHuman = false;
+  let unoCalled = {}, multiHuman = false, idleTimer = null;
+
+  function clearIdleHint() {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    document.querySelectorAll('.hint-pulse').forEach((el) => el.classList.remove('hint-pulse'));
+  }
+
+  function scheduleIdleHint() {
+    clearIdleHint();
+    if (over || busy || !players[cur] || players[cur].isAI) return;
+    idleTimer = setTimeout(() => {
+      if (over || busy || !players[cur] || players[cur].isAI) return;
+      const p = players[cur];
+      const playableIdx = p.hand.findIndex((c) => canPlay(c));
+      if (playableIdx >= 0) {
+        const card = p.hand[playableIdx];
+        const cEl = document.getElementById('hand').children[playableIdx];
+        if (cEl) cEl.classList.add('hint-pulse');
+        const cName = `${card.color === 'wild' ? '' : card.color.toUpperCase() + ' '}${labelOf(card)}`;
+        if (p.hand.length === 2 && !unoCalled[cur]) {
+          setMsg(`HINT: Tap UNO! first, then play ${cName}!`);
+        } else {
+          setMsg(`HINT: Tap the glowing ${cName} card to play!`);
+        }
+      } else {
+        document.getElementById('drawDeck').classList.add('hint-pulse');
+        setMsg('HINT: No matching card — tap the UNO deck to draw!');
+      }
+    }, 8500);
+  }
 
   function makeDeck() {
     const d = [];
@@ -311,6 +342,8 @@
       cEl.onclick = () => { if (ok) playCard(viewIdx, ci); };
       handEl.appendChild(cEl);
     });
+    if (myTurn) scheduleIdleHint();
+    else clearIdleHint();
   }
 
   function pickWildColor(p) {
@@ -342,6 +375,7 @@
     const card = p.hand[cardIdx];
     if (!canPlay(card)) return;
 
+    clearIdleHint();
     busy = true;
     const handCards = document.getElementById('hand').children;
     const oppPills = document.getElementById('opponents').children;
@@ -359,11 +393,18 @@
       if (p.isAI && (matchCfg.aiDiff !== 'basic' || Math.random() < 0.7)) {
         unoCalled[pIdx] = true;
       } else if (!p.isAI) {
-        // Penalty if player forgot to tap UNO! before playing down to 1 card
-        const pen1 = drawOne(), pen2 = drawOne();
-        if (pen1) p.hand.push(pen1);
-        if (pen2) p.hand.push(pen2);
+        if (window.ValixisAudio) ValixisAudio.play('error');
         setMsg(`${p.name} forgot UNO! (+2 penalty cards)`);
+        const popPromise = showActionPop('FORGOT UNO!', "You didn't click UNO! Penalty: +2 cards", 2000);
+        const deckEl = document.getElementById('drawDeck');
+        const handEl = document.getElementById('hand');
+        for (let k = 0; k < 2; k++) {
+          await flyCard(deckEl, handEl, null);
+          const pen = drawOne();
+          if (pen) p.hand.push(pen);
+          render();
+        }
+        await popPromise;
       }
     } else if (p.hand.length !== 1) {
       unoCalled[pIdx] = false;
@@ -449,6 +490,7 @@
     if (over || busy) return;
     const p = players[cur];
     if (p.isAI) return;
+    clearIdleHint();
     busy = true;
     const c = drawOne();
     if (!c) { busy = false; return; }
