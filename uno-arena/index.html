@@ -154,14 +154,6 @@
     </div>
   </div>
 
-  <div class="modal-bg hidden" id="passModal">
-    <div class="modal-box">
-      <h2 id="passTitle">PASS DEVICE</h2>
-      <p id="passDesc">Hand the device to the next player, then tap below to view their cards.</p>
-      <button type="button" class="go-btn" id="passGo">SHOW MY CARDS</button>
-    </div>
-  </div>
-
 <script>
 (() => {
   const COLORS = ['red', 'blue', 'green', 'yellow'];
@@ -259,7 +251,6 @@
     activeColor = first.color;
     cur = 0; dir = 1; over = false; busy = false; unoCalled = {};
     document.getElementById('wildModal').classList.add('hidden');
-    document.getElementById('passModal').classList.add('hidden');
     if (window.ValixisShell) ValixisShell.hideResult();
     setMsg(`${players[0].name}'s turn!`);
     render();
@@ -537,17 +528,8 @@
     }
     if (multiHuman) {
       render();
-      return new Promise((resolve) => {
-        const pm = document.getElementById('passModal');
-        document.getElementById('passTitle').textContent = `${nextP.name}'S TURN`;
-        document.getElementById('passDesc').textContent = `Pass the device to ${nextP.name}, then tap below to reveal cards.`;
-        pm.classList.remove('hidden');
-        document.getElementById('passGo').onclick = () => {
-          pm.classList.add('hidden');
-          render();
-          resolve();
-        };
-      });
+      showActionPop(`${nextP.name}'S TURN`, 'Your cards are ready!', 900);
+      return Promise.resolve();
     }
     render();
     return Promise.resolve();
