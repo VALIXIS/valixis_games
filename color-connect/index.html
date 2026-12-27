@@ -206,6 +206,7 @@
   <div class="topbar">
     <div class="brand"><a href="../">← ARCADE</a><span>COLOR CONNECT</span></div>
     <div class="top-actions">
+      <button class="chip" id="tutBtn">TUTORIAL</button>
       <button class="chip hint-btn" id="hintBtn">HINT</button>
       <button class="chip" id="resetBtn">RESTART</button>
     </div>
@@ -218,10 +219,8 @@
     </div>
 
     <div class="hud-bar">
-      <span class="pill accent">LVL <b id="lvlVal">1</b></span>
-      <span class="pill">GRID <b id="gridVal">4×4</b></span>
-      <span class="pill">FLOWS <b id="flowsVal">0/3</b></span>
-      <span class="pill">PIPE <b id="pipeVal">0%</b></span>
+      <span class="pill accent" id="lvlPill">LVL <b id="lvlVal">1</b></span>
+      <span class="pill" id="timerPill">TIME <b id="timerVal">01:00</b></span>
       <span class="pill" id="statusPill">CONNECT MATCHING DOTS</span>
     </div>
 
@@ -250,19 +249,19 @@
     '#2dd4bf'  // Mint Teal
   ];
 
-  // Level 1 is a handcrafted 4x4 tutorial; Levels 2+ scale board size & flow count deterministically
+  // Level 0 is the dedicated Tutorial; Level 1+ are timed levels with expanding board sizes
   const LEVEL_SPECS = [
-    { n: 4, k: 3, tutorial: true },
-    { n: 5, k: 4, seed: 203 },
-    { n: 5, k: 5, seed: 305 },
-    { n: 6, k: 5, seed: 407 },
-    { n: 6, k: 6, seed: 509 },
-    { n: 7, k: 6, seed: 611 },
-    { n: 7, k: 7, seed: 713 },
-    { n: 8, k: 7, seed: 815 },
-    { n: 8, k: 8, seed: 917 },
-    { n: 9, k: 8, seed: 1019 },
-    { n: 9, k: 9, seed: 1121 }
+    { n: 4, k: 4, seed: 102, time: 60 },
+    { n: 5, k: 4, seed: 203, time: 75 },
+    { n: 5, k: 5, seed: 305, time: 90 },
+    { n: 6, k: 5, seed: 407, time: 105 },
+    { n: 6, k: 6, seed: 509, time: 120 },
+    { n: 7, k: 6, seed: 611, time: 140 },
+    { n: 7, k: 7, seed: 713, time: 160 },
+    { n: 8, k: 7, seed: 815, time: 180 },
+    { n: 8, k: 8, seed: 917, time: 200 },
+    { n: 9, k: 8, seed: 1019, time: 240 },
+    { n: 9, k: 9, seed: 1121, time: 240 }
   ];
 
   const TUTORIAL_SOLUTION = [
@@ -313,10 +312,11 @@
   }
 
   function buildPuzzle(lvl) {
-    if (lvl === 1) {
+    if (lvl === 0) {
       return {
         n: 4,
         k: 3,
+        time: 0,
         tutorial: true,
         solution: TUTORIAL_SOLUTION,
         pairs: TUTORIAL_SOLUTION.map(p => [p[0], p[p.length - 1]])
@@ -324,8 +324,8 @@
     }
     const spec = lvl <= LEVEL_SPECS.length
       ? LEVEL_SPECS[lvl - 1]
-      : { n: 9, k: 9, seed: 1121 + (lvl - LEVEL_SPECS.length) * 137 };
-    const { n: N, k: K, seed } = spec;
+      : { n: 9, k: 9, seed: 1121 + (lvl - LEVEL_SPECS.length) * 137, time: 240 };
+    const { n: N, k: K, seed, time } = spec;
     const rng = mulberry32(seed);
     for (let tries = 0; tries < 100; tries++) {
       const ham = makeHamiltonian(N, rng);
@@ -347,6 +347,7 @@
       return {
         n: N,
         k: K,
+        time,
         tutorial: false,
         solution,
         pairs: solution.map(p => [p[0], p[p.length - 1]])
@@ -367,15 +368,16 @@
   let paths = []; // paths[colorIdx] = [[r,c], ...]
   let draggingColor = -1;
   let moves = 0;
-  let won = false;
+  let over = false;
   let hintColor = -1;
   let hintTimer = null;
+  let timeLeft = 0;
+  let timerInterval = null;
 
   const svg = document.getElementById('boardSvg');
-  const lvlVal = document.getElementById('lvlVal');
-  const gridVal = document.getElementById('gridVal');
-  const flowsVal = document.getElementById('flowsVal');
-  const pipeVal = document.getElementById('pipeVal');
+  const lvlPill = document.getElementById('lvlPill');
+  const timerPill = document.getElementById('timerPill');
+  const timerVal = document.getElementById('timerVal');
   const statusPill = document.getElementById('statusPill');
   const tutBadge = document.getElementById('tutBadge');
   const guideBanner = document.getElementById('guideBanner');
@@ -415,38 +417,106 @@
     return Math.round((used.size / (puzzle.n * puzzle.n)) * 100);
   }
 
+  function formatTime(sec) {
+    const s = Math.max(0, sec);
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function renderTimer() {
+    if (puzzle.tutorial) {
+      timerPill.className = 'pill';
+      timerVal.textContent = 'NO LIMIT';
+      return;
+    }
+    timerVal.textContent = formatTime(timeLeft);
+    timerPill.className = 'pill' + (timeLeft <= 15 ? ' warn' : '');
+  }
+
+  function startTimer() {
+    stopTimer();
+    renderTimer();
+    if (puzzle.tutorial) return;
+    timerInterval = setInterval(() => {
+      if (over) { stopTimer(); return; }
+      const infoModal = document.getElementById('vxInfoModal');
+      if (infoModal && infoModal.classList.contains('open')) return;
+      timeLeft = Math.max(0, timeLeft - 1);
+      renderTimer();
+      if (timeLeft <= 0) {
+        stopTimer();
+        over = true;
+        draggingColor = -1;
+        if (window.ValixisAudio) ValixisAudio.play('lose');
+        if (window.ValixisShell) {
+          ValixisShell.showResult({
+            won: false,
+            title: "TIME'S UP!",
+            subtitle: `You ran out of time on Level ${level} (${puzzle.n}×${puzzle.n}).`,
+            stats: [
+              { label: 'LEVEL', value: level },
+              { label: 'BOARD', value: `${puzzle.n}×${puzzle.n}` },
+              { label: 'MOVES', value: moves }
+            ],
+            primaryLabel: 'RETRY LEVEL',
+            onPrimary: () => loadLevel(level),
+            secondaryLabel: 'EXIT',
+            onSecondary: () => { window.location.href = '../'; }
+          });
+        }
+      }
+    }, 1000);
+  }
+
   function loadLevel(lvl) {
-    level = Math.max(1, lvl);
+    level = Math.max(0, lvl);
     puzzle = buildPuzzle(level);
     paths = Array.from({ length: puzzle.k }, () => []);
     draggingColor = -1;
     moves = 0;
-    won = false;
+    over = false;
     hintColor = -1;
+    timeLeft = puzzle.time || 0;
     if (hintTimer) { clearTimeout(hintTimer); hintTimer = null; }
     if (window.ValixisShell) ValixisShell.hideResult();
 
-    lvlVal.textContent = level;
-    gridVal.textContent = `${puzzle.n}×${puzzle.n}`;
+    lvlPill.innerHTML = puzzle.tutorial ? '<b>TUTORIAL</b>' : `LVL <b id="lvlVal">${level}</b>`;
     tutBadge.classList.toggle('show', !!puzzle.tutorial);
     guideBanner.innerHTML = puzzle.tutorial
-      ? '<strong>TUTORIAL:</strong> Drag from the glowing <strong>Red</strong> dot along the dashed guide to its matching dot, then connect Cyan &amp; Green to fill all 16 tiles!'
-      : `<strong>LEVEL ${level} (${puzzle.n}×${puzzle.n}):</strong> Connect all ${puzzle.k} color pairs and fill 100% of the board.`;
+      ? '<strong>TUTORIAL:</strong> Drag from the glowing <strong>Red</strong> dot along the dashed guide to its matching dot, then connect Cyan &amp; Green to fill all tiles!'
+      : `<strong>LEVEL ${level} (${puzzle.n}×${puzzle.n}):</strong> Connect all ${puzzle.k} color pairs and fill every tile before time runs out.`;
 
     renderLevelStrip();
     updateHud();
     renderBoard();
+    startTimer();
     if (window.gtag) gtag('event', 'color_connect_start', { level, grid: puzzle.n });
   }
 
   function renderLevelStrip() {
     const maxShow = Math.max(11, level);
     lvlStrip.innerHTML = '';
+
+    const tut = document.createElement('button');
+    tut.className = 'lvl-btn' + (level === 0 ? ' active' : '') + (clearedLevels.has(0) ? ' done' : '');
+    tut.textContent = 'TUTORIAL';
+    tut.title = 'Interactive 4×4 Tutorial';
+    tut.onclick = () => loadLevel(0);
+    lvlStrip.appendChild(tut);
+
     for (let i = 1; i <= maxShow; i++) {
       const b = document.createElement('button');
       b.className = 'lvl-btn' + (i === level ? ' active' : '') + (clearedLevels.has(i) ? ' done' : '');
-      b.textContent = i === 1 ? '1·TUT' : String(i);
-      b.title = i === 1 ? 'Level 1 (4×4 Tutorial)' : `Level ${i}`;
+      b.textContent = String(i);
+      b.title = `Level ${i}`;
       b.onclick = () => loadLevel(i);
       lvlStrip.appendChild(b);
     }
@@ -458,8 +528,6 @@
       if (isPairComplete(i)) doneCount++;
     }
     const pct = calcFilledPct();
-    flowsVal.textContent = `${doneCount}/${puzzle.k}`;
-    pipeVal.textContent = `${pct}%`;
 
     statusPill.className = 'pill';
     if (doneCount === puzzle.k && pct === 100) {
@@ -559,13 +627,14 @@
   }
 
   function checkWin() {
-    if (won) return;
+    if (over) return;
     for (let i = 0; i < puzzle.k; i++) {
       if (!isPairComplete(i)) return;
     }
     if (calcFilledPct() < 100) return;
 
-    won = true;
+    over = true;
+    stopTimer();
     draggingColor = -1;
     clearedLevels.add(level);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...clearedLevels])); } catch (e) {}
@@ -576,14 +645,16 @@
     if (window.ValixisShell) {
       ValixisShell.showResult({
         won: true,
-        title: `LEVEL ${level} COMPLETE!`,
-        subtitle: `All ${puzzle.k} flows connected across the ${puzzle.n}×${puzzle.n} grid! Next: Level ${level + 1} (${nextSpec.n}×${nextSpec.n}, ${nextSpec.k} colors).`,
+        title: puzzle.tutorial ? 'TUTORIAL COMPLETED!' : `LEVEL ${level} COMPLETED!`,
+        subtitle: puzzle.tutorial
+          ? `Great job! Ready for Level 1 (${nextSpec.n}×${nextSpec.n}, ${nextSpec.k} colors, ${nextSpec.time}s)?`
+          : `All ${puzzle.k} pairs connected across the ${puzzle.n}×${puzzle.n} board! Next: Level ${level + 1} (${nextSpec.n}×${nextSpec.n}).`,
         stats: [
-          { label: 'LEVEL', value: level },
-          { label: 'BOARD', value: `${puzzle.n}×${puzzle.n}` },
+          { label: 'LEVEL', value: puzzle.tutorial ? 'TUTORIAL' : level },
+          { label: 'TIME LEFT', value: puzzle.tutorial ? '∞' : formatTime(timeLeft) },
           { label: 'MOVES', value: moves }
         ],
-        primaryLabel: 'NEXT LEVEL →',
+        primaryLabel: puzzle.tutorial ? 'START LEVEL 1' : 'NEXT',
         onPrimary: () => loadLevel(level + 1),
         secondaryLabel: 'EXIT',
         onSecondary: () => { window.location.href = '../'; }
@@ -592,7 +663,7 @@
   }
 
   function startDrag(ev) {
-    if (won) return;
+    if (over) return;
     const cell = cellFromEvent(ev);
     if (!cell) return;
     const [r, c] = cell;
@@ -619,7 +690,7 @@
   }
 
   function moveDrag(ev) {
-    if (draggingColor === -1 || won) return;
+    if (draggingColor === -1 || over) return;
     const cell = cellFromEvent(ev);
     if (!cell) return;
     const [r, c] = cell;
@@ -688,9 +759,10 @@
   window.addEventListener('pointerup', endDrag);
   window.addEventListener('pointercancel', endDrag);
 
+  document.getElementById('tutBtn').onclick = () => loadLevel(0);
   document.getElementById('resetBtn').onclick = () => loadLevel(level);
   document.getElementById('hintBtn').onclick = () => {
-    if (won) return;
+    if (over) return;
     let target = -1;
     for (let i = 0; i < puzzle.k; i++) {
       if (!isPairComplete(i)) { target = i; break; }
@@ -706,6 +778,6 @@
 })();
 </script>
 <script src="../assets/js/valixis-arcade-shell.js"></script>
-<script>if(window.ValixisShell)ValixisShell.init({gameId:'color-connect',title:'Color Connect',about:'Connect matching glowing dots with pipes and fill the entire grid without crossing paths.',rules:['Level 1 starts with a 4×4 tutorial — follow the dashed guide to learn how pipes connect.','Drag from any colored dot to its matching pair orthogonally (no diagonals).','All pairs must be connected and 100% of tiles filled to advance to larger boards!'],controls:'Click and drag (or touch and slide) from a dot to its matching dot. Tap HINT to preview a path.',tips:'If all pairs are connected but the board is not 100% full, route one pipe around the empty tiles.'});</script>
+<script>if(window.ValixisShell)ValixisShell.init({gameId:'color-connect',title:'Color Connect',about:'Connect matching glowing dots with pipes and fill the entire grid before time runs out.',rules:['The game starts at Level 1. Tap TUTORIAL anytime for a guided 4×4 practice board.','Drag from any colored dot to its matching pair orthogonally (no diagonals).','Connect all pairs and fill 100% of tiles before the timer ends to advance!'],controls:'Click and drag (or touch and slide) from a dot to its matching dot. Tap HINT to preview a path.',tips:'If all pairs are connected but the board is not 100% full, route one pipe around the empty tiles.'});</script>
 </body>
 </html>
