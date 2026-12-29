@@ -50,7 +50,7 @@
     .hud { position: fixed; top: 12px; left: 14px; right: 14px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; font-family: ui-monospace, Consolas, monospace; }
     .pill { background: rgba(12, 8, 28, 0.8); border: 1px solid rgba(163, 255, 51, 0.28); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 800; letter-spacing: 1px; display: inline-flex; gap: 12px; align-items: center; backdrop-filter: blur(8px); }
     .pill a, .pill button { pointer-events: auto; color: #a3ff33; text-decoration: none; background: none; border: none; font: inherit; cursor: pointer; }
-    .overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(7, 5, 18, 0.78); backdrop-filter: blur(10px); z-index: 20; padding: 18px; }
+    .overlay { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: rgba(7, 5, 18, 0.78); backdrop-filter: blur(10px); z-index: 20; padding: 18px; overflow-y: auto; }
     .overlay.hidden { display: none; }
     .card { width: min(460px, 94vw); background: rgba(15, 10, 32, 0.95); border: 1px solid rgba(163, 255, 51, 0.35); border-radius: 18px; padding: 28px 24px; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.65); }
     .eyebrow { font: 800 10px/1 ui-monospace, Consolas, monospace; letter-spacing: 2.4px; color: #a3ff33; margin-bottom: 10px; }
@@ -103,6 +103,16 @@
       </div>
     
     </div>
+    <!-- Game Menu Bar (Google AdSense) -->
+    <div style="width: min(728px, 94vw); text-align: center;" aria-label="Advertisement">
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="ca-pub-6059224677913709"
+           data-ad-slot="1729916303"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
+    </div>
   </div>
 
   <div class="overlay hidden" id="over">
@@ -124,6 +134,16 @@
         <a href="../pulse-breaker/">PULSE BREAKER</a>
         <a href="../road-riot/">ROAD RIOT 3D</a>
       </div>
+    </div>
+    <!-- Game Over Menu Bar (Google AdSense) -->
+    <div style="width: min(728px, 94vw); text-align: center;" aria-label="Advertisement">
+      <ins class="adsbygoogle"
+           style="display:block"
+           data-ad-client="ca-pub-6059224677913709"
+           data-ad-slot="1729916303"
+           data-ad-format="auto"
+           data-full-width-responsive="true"></ins>
+      <script>(adsbygoogle = window.adsbygoogle || []).push({});</script>
     </div>
   </div>
 
