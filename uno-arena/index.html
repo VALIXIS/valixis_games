@@ -40,29 +40,33 @@
     .uno-tag { background: #ff2e63; color: #fff; padding: 2px 6px; border-radius: 6px; font-size: 9px; box-shadow: 0 0 10px #ff2e63; animation: pulseUno 1s infinite; }
 
     .table-grid { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; justify-items: center; }
-    .seat-wrap { background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 15px; padding: 6px 10px 7px; transition: width .22s ease, padding .22s ease, border-color .2s, box-shadow .2s; max-width: 100%; }
+    .seat-wrap { background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 15px; padding: 5px 10px 6px; transition: width .22s ease, padding .22s ease, border-color .2s, box-shadow .2s; max-width: 100%; }
     .seat-wrap.active { border-color: #ffe600; padding: 8px 12px 10px; box-shadow: 0 0 24px rgba(255,230,0,0.32), inset 0 0 18px rgba(255,230,0,0.09); }
     .seat-wrap.hidden-seat { display: none; }
     .seat-north { grid-row: 1; grid-column: 1 / -1; width: min(780px, 100%); }
     .seat-north.opp-rot { transform: rotate(180deg); }
     .seat-south { grid-row: 3; grid-column: 1 / -1; width: min(780px, 100%); }
-    .seat-west { grid-row: 2; grid-column: 1; height: 100%; min-height: 0; max-height: calc(100dvh - 350px); width: 82px; display: flex; flex-direction: column; align-items: center; }
-    .seat-east { grid-row: 2; grid-column: 3; height: 100%; min-height: 0; max-height: calc(100dvh - 350px); width: 82px; display: flex; flex-direction: column; align-items: center; }
-    .seat-west.active, .seat-east.active { width: 132px; }
+    .seat-west { grid-row: 2; grid-column: 1; height: 100%; min-height: 0; max-height: calc(100dvh - 280px); width: 68px; display: flex; flex-direction: column; align-items: center; }
+    .seat-east { grid-row: 2; grid-column: 3; height: 100%; min-height: 0; max-height: calc(100dvh - 280px); width: 68px; display: flex; flex-direction: column; align-items: center; }
+    .seat-west.active, .seat-east.active { width: 106px; }
     .seat-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; font: 800 10px/1 ui-monospace, monospace; color: #cbd5e1; width: 100%; }
     .seat-wrap.active .seat-head { color: #fde047; font-size: 11px; }
-    .seat-cards { display: flex; gap: 7px; overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding: 10px 6px 4px; justify-content: safe center; scrollbar-width: thin; min-height: 74px; align-items: center; }
-    .seat-wrap.active .seat-cards { min-height: 118px; }
-    .seat-side .seat-cards { flex-direction: column; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px; gap: 4px; width: 100%; min-height: 0; flex: 1; }
-    .side-slot { width: 62px; height: 44px; display: grid; place-items: center; flex-shrink: 0; }
-    .seat-side.active .side-slot { width: 106px; height: 72px; }
-    .seat-west .side-slot .u-card { transform: rotate(90deg); }
-    .seat-east .side-slot .u-card { transform: rotate(-90deg); }
-    .seat-west .side-slot .u-card.playable:hover,
-    .seat-east .side-slot .u-card.playable:hover { transform: scale(1.08); z-index: 5; }
-    .card-back { width: 46px; height: 66px; margin-left: -18px; border-radius: 10px; background: linear-gradient(145deg, #31105e, #0d061c); border: 2px solid #c084fc; box-shadow: -2px 4px 10px rgba(0,0,0,0.55); display: grid; place-items: center; font: 900 10px/1 ui-monospace, monospace; color: #ffe600; flex-shrink: 0; }
-    .card-back:first-child { margin-left: 0; }
-    .seat-side .card-back { width: 38px; height: 54px; margin-left: 0; font-size: 9px; }
+    .seat-cards { display: flex; gap: 6px; overflow: hidden; padding: 8px 6px 4px; justify-content: center; min-height: 60px; align-items: center; width: 100%; }
+    .seat-wrap.active .seat-cards { min-height: 114px; }
+    .table-grid.two-player .seat-wrap.active .seat-cards { min-height: 128px; }
+    .seat-side .seat-cards { flex-direction: column; overflow: hidden; padding: 4px; gap: 4px; width: 100%; min-height: 0; flex: 1; justify-content: center; }
+    .side-slot { width: 52px; height: 34px; display: grid; place-items: center; flex-shrink: 0; }
+    .seat-side.active .side-slot { width: 78px; height: 48px; }
+    .seat-west .side-slot .u-card,
+    .seat-west .side-slot .u-card.dim { transform: rotate(90deg); }
+    .seat-east .side-slot .u-card,
+    .seat-east .side-slot .u-card.dim { transform: rotate(-90deg); }
+    .seat-west .side-slot .u-card.playable { transform: rotate(90deg) translateY(-5px); }
+    .seat-east .side-slot .u-card.playable { transform: rotate(-90deg) translateY(-5px); }
+    .seat-west .side-slot .u-card.playable:hover { transform: rotate(90deg) translateY(-9px) scale(1.06); z-index: 5; }
+    .seat-east .side-slot .u-card.playable:hover { transform: rotate(-90deg) translateY(-9px) scale(1.06); z-index: 5; }
+    .card-back { width: 38px; height: 54px; border-radius: 9px; background: linear-gradient(145deg, #31105e, #0d061c); border: 2px solid #c084fc; box-shadow: -2px 4px 10px rgba(0,0,0,0.55); display: grid; place-items: center; font: 900 9px/1 ui-monospace, monospace; color: #ffe600; flex-shrink: 0; }
+    .seat-side .card-back { width: 30px; height: 42px; font-size: 8px; }
     .seat-west .card-back { transform: rotate(90deg); }
     .seat-east .card-back { transform: rotate(-90deg); }
     @keyframes pulseUno { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
@@ -97,15 +101,17 @@
     .uno-btn:hover { transform: scale(1.07); }
     .uno-btn.called { background: linear-gradient(135deg, #00f59b, #00b4ff); box-shadow: 0 8px 24px rgba(0,245,155,0.5); }
 
-    .seat-cards .u-card { width: 62px; height: 90px; cursor: pointer; }
-    .seat-cards .u-card .mid { font-size: 21px; }
+    .seat-cards .u-card { width: 60px; height: 86px; cursor: pointer; }
+    .seat-cards .u-card .mid { font-size: 20px; }
     .seat-cards .u-card.wild .mid { font-size: 14px; }
-    .seat-wrap.active:not(.seat-side) .seat-cards .u-card { width: 74px; height: 108px; }
-    .seat-wrap.active:not(.seat-side) .seat-cards .u-card .mid { font-size: 26px; }
+    .seat-wrap.active:not(.seat-side) .seat-cards .u-card { width: 72px; height: 104px; }
+    .seat-wrap.active:not(.seat-side) .seat-cards .u-card .mid { font-size: 25px; }
     .seat-wrap.active:not(.seat-side) .seat-cards .u-card.wild .mid { font-size: 17px; }
-    .seat-side.active .u-card { width: 66px; height: 96px; }
-    .seat-side.active .u-card .mid { font-size: 23px; }
-    .seat-side.active .u-card .tl, .seat-side.active .u-card .br { font-size: 11px; }
+    .table-grid.two-player .seat-wrap.active:not(.seat-side) .seat-cards .u-card { width: 82px; height: 118px; }
+    .table-grid.two-player .seat-wrap.active:not(.seat-side) .seat-cards .u-card .mid { font-size: 28px; }
+    .seat-side.active .u-card { width: 46px; height: 70px; }
+    .seat-side.active .u-card .mid { font-size: 18px; }
+    .seat-side.active .u-card .tl, .seat-side.active .u-card .br { font-size: 9px; }
     .seat-cards .u-card.playable { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(250,204,21,0.38); border-color: #fef08a; }
     .seat-cards .u-card.playable:hover { transform: translateY(-10px) scale(1.06); z-index: 5; }
     .seat-cards .u-card.dim { opacity: 0.48; cursor: not-allowed; }
@@ -125,7 +131,7 @@
     .action-pop b { display: block; font: 900 22px/1.1 system-ui, sans-serif; color: #facc15; letter-spacing: 1px; margin-bottom: 4px; }
     .action-pop span { font: 700 12px/1.3 ui-monospace, monospace; color: #f8fafc; }
     .hint-pulse { animation: hintGlow 1s ease-in-out infinite !important; border-color: #00e5ff !important; }
-    @keyframes hintGlow { 0%,100% { box-shadow: 0 0 14px #00e5ff; transform: translateY(-8px) scale(1.03); } 50% { box-shadow: 0 0 28px #ffe600; transform: translateY(-12px) scale(1.07); } }
+    @keyframes hintGlow { 0%,100% { box-shadow: 0 0 14px #00e5ff; } 50% { box-shadow: 0 0 28px #ffe600; } }
 
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
@@ -360,9 +366,46 @@
     return el;
   }
 
+  function fitSeatCards(cardsBox, isSide, isActive, isFaceUp, twoP) {
+    const items = Array.from(cardsBox.children);
+    const n = items.length;
+    if (n <= 1) { cardsBox.style.gap = ''; return; }
+    if (!isSide) {
+      const itemW = isFaceUp ? (twoP && isActive ? 82 : (isActive ? 72 : 60)) : 38;
+      const cw = cardsBox.clientWidth;
+      if (cw <= 0) return;
+      const avail = cw - 14;
+      const step = itemW + 6;
+      if (n * step - 6 > avail) {
+        const overlap = Math.max(-itemW * 0.55, Math.floor((avail - itemW) / (n - 1)) - itemW);
+        cardsBox.style.gap = '0px';
+        items.forEach((el, i) => { if (i > 0) el.style.marginLeft = overlap + 'px'; });
+      } else {
+        cardsBox.style.gap = '6px';
+        items.forEach((el) => { el.style.marginLeft = ''; });
+      }
+    } else {
+      const itemH = isActive ? 48 : 34;
+      const ch = cardsBox.clientHeight;
+      if (ch <= 0) return;
+      const avail = ch - 8;
+      const step = itemH + 4;
+      if (n * step - 4 > avail) {
+        const overlap = Math.max(-itemH * 0.5, Math.floor((avail - itemH) / (n - 1)) - itemH);
+        cardsBox.style.gap = '0px';
+        items.forEach((el, i) => { if (i > 0) el.style.marginTop = overlap + 'px'; });
+      } else {
+        cardsBox.style.gap = '4px';
+        items.forEach((el) => { el.style.marginTop = ''; });
+      }
+    }
+  }
+
   function render() {
     const oppEl = document.getElementById('opponents');
     oppEl.innerHTML = '';
+    const tableGrid = document.querySelector('.table-grid');
+    if (tableGrid) tableGrid.classList.toggle('two-player', players.length === 2);
 
     // Hide all seats first, then populate active seats in clockwise seating order
     ['south', 'west', 'north', 'east'].forEach((s) => {
@@ -410,7 +453,7 @@
           }
         });
       } else {
-        const shownCount = Math.min(isSide ? 8 : 12, p.hand.length);
+        const shownCount = Math.min(isSide ? 10 : 14, p.hand.length);
         for (let k = 0; k < shownCount; k++) {
           const back = document.createElement('div');
           back.className = 'card-back';
@@ -425,6 +468,7 @@
           }
         }
       }
+      fitSeatCards(cardsBox, isSide, idx === cur, showFaceUp, players.length === 2);
     });
 
     document.getElementById('dirPill').textContent = dir === 1 ? '↻ CLOCKWISE' : '↺ COUNTER-CW';
