@@ -25,28 +25,46 @@
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-9SGCBYSRYB');gtag('config','GTM-KTXSRLWK');</script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
-    html, body { min-height: 100dvh; background: radial-gradient(circle at 50% 40%, #3b0d6e 0%, #17082e 55%, #070312 100%); color: #f8fafc; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; touch-action: manipulation; }
+    html, body { height: 100dvh; overflow: hidden; background: radial-gradient(circle at 50% 40%, #3b0d6e 0%, #17082e 55%, #070312 100%); color: #f8fafc; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; touch-action: manipulation; }
     a, button, .u-card { touch-action: manipulation; }
-    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; background: rgba(16,6,32,0.92); border-bottom: 1px solid rgba(255,255,255,0.12); }
+    .topbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; height: 48px; background: rgba(16,6,32,0.92); border-bottom: 1px solid rgba(255,255,255,0.12); }
     .brand { display: flex; align-items: center; gap: 12px; font: 900 13px/1 ui-monospace, Consolas, monospace; letter-spacing: 1.5px; color: #ffe600; text-shadow: 0 0 12px rgba(255,230,0,0.45); }
     .brand a { color: #e2e8f0; text-decoration: none; border: 1px solid rgba(255,255,255,0.2); padding: 6px 10px; border-radius: 8px; font-size: 11px; }
     .chip { cursor: pointer; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.22); color: #fff; border-radius: 8px; padding: 7px 11px; font: 700 11px/1 ui-monospace, monospace; }
 
-    main { max-width: 920px; margin: 0 auto; padding: 6px 12px; min-height: calc(100dvh - 54px); display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-    .top-zones { display: grid; gap: 6px; }
-    .scores-box { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 6px 10px; }
-    .opp-pill { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 10px; background: rgba(255,255,255,0.07); border: 1.5px solid rgba(255,255,255,0.16); font: 800 11px/1 ui-monospace, monospace; transition: all .2s; }
-    .opp-pill.active { border-color: #ffe600; background: linear-gradient(135deg, rgba(255,230,0,0.24), rgba(255,46,99,0.2)); box-shadow: 0 0 18px rgba(255,230,0,0.38); }
-    .opp-cnt { padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,0.5); color: #00e5ff; font-size: 11px; }
+    main { max-width: 1060px; height: calc(100dvh - 48px); margin: 0 auto; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+    .scores-box { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 5px 10px; flex-shrink: 0; }
+    .opp-pill { display: flex; align-items: center; gap: 7px; padding: 4px 10px; border-radius: 9px; background: rgba(255,255,255,0.07); border: 1.5px solid rgba(255,255,255,0.16); font: 800 11px/1 ui-monospace, monospace; transition: all .2s; }
+    .opp-pill.active { border-color: #ffe600; background: linear-gradient(135deg, rgba(255,230,0,0.24), rgba(255,46,99,0.2)); box-shadow: 0 0 16px rgba(255,230,0,0.38); }
+    .opp-cnt { padding: 3px 7px; border-radius: 999px; background: rgba(0,0,0,0.5); color: #00e5ff; font-size: 10px; }
     .uno-tag { background: #ff2e63; color: #fff; padding: 2px 6px; border-radius: 6px; font-size: 9px; box-shadow: 0 0 10px #ff2e63; animation: pulseUno 1s infinite; }
-    .ai-hand-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(192,132,252,0.28); border-radius: 16px; padding: 8px 12px 10px; display: flex; justify-content: center; gap: 14px; flex-wrap: wrap; }
-    .ai-deck-slot { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
-    .ai-deck-label { font: 800 11px/1 ui-monospace, monospace; color: #c084fc; letter-spacing: 1px; }
-    .opp-backs { display: flex; align-items: center; justify-content: center; min-height: 102px; padding-left: 22px; overflow-x: auto; max-width: 100%; }
-    .opp-back { width: 70px; height: 102px; margin-left: -22px; border-radius: 14px; background: linear-gradient(145deg, #31105e, #0d061c); border: 3px solid #c084fc; box-shadow: -3px 6px 14px rgba(0,0,0,0.55); display: grid; place-items: center; font: 900 13px/1 ui-monospace, monospace; color: #ffe600; flex-shrink: 0; }
+
+    .table-grid { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; justify-items: center; }
+    .seat-wrap { background: rgba(255,255,255,0.04); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 15px; padding: 7px 10px 9px; transition: border-color .2s, box-shadow .2s; max-width: 100%; }
+    .seat-wrap.active { border-color: #ffe600; box-shadow: 0 0 22px rgba(255,230,0,0.28), inset 0 0 18px rgba(255,230,0,0.08); }
+    .seat-wrap.hidden-seat { display: none; }
+    .seat-north { grid-row: 1; grid-column: 1 / -1; width: min(760px, 100%); }
+    .seat-north.opp-rot { transform: rotate(180deg); }
+    .seat-south { grid-row: 3; grid-column: 1 / -1; width: min(760px, 100%); }
+    .seat-west { grid-row: 2; grid-column: 1; height: 100%; min-height: 0; max-height: calc(100dvh - 370px); width: 106px; display: flex; flex-direction: column; align-items: center; }
+    .seat-east { grid-row: 2; grid-column: 3; height: 100%; min-height: 0; max-height: calc(100dvh - 370px); width: 106px; display: flex; flex-direction: column; align-items: center; }
+    .seat-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px; font: 800 10px/1 ui-monospace, monospace; color: #cbd5e1; width: 100%; }
+    .seat-wrap.active .seat-head { color: #fde047; }
+    .seat-cards { display: flex; gap: 6px; overflow-x: auto; padding: 8px 4px 2px; justify-content: safe center; scrollbar-width: thin; min-height: 92px; align-items: center; }
+    .seat-side .seat-cards { flex-direction: column; overflow-x: hidden; overflow-y: auto; padding: 4px; gap: 4px; width: 100%; min-height: 0; flex: 1; }
+    .side-slot { width: 82px; height: 56px; display: grid; place-items: center; flex-shrink: 0; }
+    .seat-west .side-slot .u-card { transform: rotate(90deg); }
+    .seat-east .side-slot .u-card { transform: rotate(-90deg); }
+    .seat-west .side-slot .u-card.playable:hover,
+    .seat-east .side-slot .u-card.playable:hover { transform: scale(1.08); z-index: 5; }
+    .card-back { width: 64px; height: 92px; margin-left: -18px; border-radius: 12px; background: linear-gradient(145deg, #31105e, #0d061c); border: 2.5px solid #c084fc; box-shadow: -2px 5px 12px rgba(0,0,0,0.55); display: grid; place-items: center; font: 900 12px/1 ui-monospace, monospace; color: #ffe600; flex-shrink: 0; }
+    .card-back:first-child { margin-left: 0; }
+    .seat-side .card-back { width: 52px; height: 74px; margin-left: 0; font-size: 10px; }
+    .seat-west .card-back { transform: rotate(90deg); }
+    .seat-east .card-back { transform: rotate(-90deg); }
     @keyframes pulseUno { 0%,100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 
-    .arena { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px 16px; border-radius: 26px; background: radial-gradient(circle at center, rgba(168,85,247,0.18) 0%, rgba(15,6,34,0.65) 75%); border: 1.5px solid rgba(255,255,255,0.14); box-shadow: inset 0 0 40px rgba(0,229,255,0.08), 0 16px 40px rgba(0,0,0,0.45); }
+    .arena { grid-row: 2; grid-column: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 18px; border-radius: 24px; background: radial-gradient(circle at center, rgba(168,85,247,0.18) 0%, rgba(15,6,34,0.65) 75%); border: 1.5px solid rgba(255,255,255,0.14); box-shadow: inset 0 0 40px rgba(0,229,255,0.08), 0 16px 40px rgba(0,0,0,0.45); max-width: 100%; }
     .status-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; font: 800 11px/1 ui-monospace, monospace; }
     .dir-pill { padding: 6px 12px; border-radius: 999px; background: rgba(0,229,255,0.16); border: 1px solid rgba(0,229,255,0.45); color: #00e5ff; }
     .msg-pill { padding: 6px 14px; border-radius: 999px; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.22); color: #fff; }
@@ -76,15 +94,15 @@
     .uno-btn:hover { transform: scale(1.07); }
     .uno-btn.called { background: linear-gradient(135deg, #00f59b, #00b4ff); box-shadow: 0 8px 24px rgba(0,245,155,0.5); }
 
-    .hand-wrap { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 10px 10px 12px; }
-    .hand-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font: 800 11px/1 ui-monospace, monospace; color: #cbd5e1; }
-    .hand { display: flex; gap: 8px; overflow-x: auto; padding: 10px 4px 4px; justify-content: safe center; scrollbar-width: thin; }
-    .hand .u-card { width: 70px; height: 102px; cursor: pointer; }
-    .hand .u-card .mid { font-size: 24px; }
-    .hand .u-card.wild .mid { font-size: 16px; }
-    .hand .u-card.playable { transform: translateY(-6px); box-shadow: 0 12px 24px rgba(250,204,21,0.38); border-color: #fef08a; }
-    .hand .u-card.playable:hover { transform: translateY(-14px) scale(1.06); z-index: 5; }
-    .hand .u-card.dim { opacity: 0.45; cursor: not-allowed; }
+    .seat-cards .u-card { width: 64px; height: 92px; cursor: pointer; }
+    .seat-cards .u-card .mid { font-size: 22px; }
+    .seat-cards .u-card.wild .mid { font-size: 15px; }
+    .seat-side .u-card { width: 52px; height: 74px; }
+    .seat-side .u-card .mid { font-size: 18px; }
+    .seat-side .u-card .tl, .seat-side .u-card .br { font-size: 10px; }
+    .seat-cards .u-card.playable { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(250,204,21,0.38); border-color: #fef08a; }
+    .seat-cards .u-card.playable:hover { transform: translateY(-10px) scale(1.06); z-index: 5; }
+    .seat-cards .u-card.dim { opacity: 0.48; cursor: not-allowed; }
 
     .modal-bg { position: fixed; inset: 0; background: rgba(6,3,14,0.88); backdrop-filter: blur(8px); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
     .modal-bg.hidden { display: none; }
@@ -106,11 +124,16 @@
     @media (max-width: 600px) {
       .topbar { padding: 8px 10px; }
       .chip { min-height: 32px; }
-      .u-card { width: 70px; height: 102px; }
-      .hand .u-card { width: 60px; height: 88px; }
-      .hand .u-card .mid { font-size: 20px; }
-      .opp-backs { min-height: 88px; padding-left: 18px; }
-      .opp-back { width: 60px; height: 88px; margin-left: -18px; font-size: 11px; }
+      .u-card { width: 66px; height: 96px; }
+      .seat-cards .u-card { width: 56px; height: 82px; }
+      .seat-cards .u-card .mid { font-size: 19px; }
+      .card-back { width: 56px; height: 82px; margin-left: -16px; font-size: 11px; }
+      .seat-west, .seat-east { width: 84px; }
+      .side-slot { width: 68px; height: 48px; }
+      .seat-side .u-card, .seat-side .card-back { width: 44px; height: 64px; }
+      .arena { padding: 8px 10px; gap: 8px; }
+      .piles { gap: 12px; }
+      .uno-btn { padding: 10px 16px; font-size: 13px; }
     }
   </style>
 </head>
@@ -120,24 +143,35 @@
     <button class="chip" id="newBtn">NEW MATCH</button>
   </div>
   <main>
-    <div class="top-zones">
-      <div class="scores-box" id="opponents" aria-label="Player Scores"></div>
-      <div class="ai-hand-wrap" id="aiHandsBox" aria-label="Opponent Cards"></div>
-    </div>
-    <div class="arena">
-      <div class="status-bar">
-        <span class="dir-pill" id="dirPill">↻ CLOCKWISE</span>
-        <span class="msg-pill" id="msgPill">TAP A GLOWING CARD OR DRAW</span>
+    <div class="scores-box" id="opponents" aria-label="Player Scores"></div>
+    <div class="table-grid">
+      <div class="seat-wrap seat-north hidden-seat" id="seat-north">
+        <div class="seat-head"><span class="seat-name">PLAYER 2</span><span class="seat-cnt">7 CARDS</span></div>
+        <div class="seat-cards"></div>
       </div>
-      <div class="piles">
-        <div class="u-card deck-card" id="drawDeck" title="Draw a card"><span class="tl">+</span><span class="mid">UNO</span><span class="br">+</span></div>
-        <div class="discard-ring" id="discardRing"><div class="u-card" id="discardCard"></div></div>
-        <button type="button" class="uno-btn" id="unoBtn">UNO!</button>
+      <div class="seat-wrap seat-west seat-side hidden-seat" id="seat-west">
+        <div class="seat-head"><span class="seat-name">P2</span><span class="seat-cnt">7</span></div>
+        <div class="seat-cards"></div>
       </div>
-    </div>
-    <div class="hand-wrap">
-      <div class="hand-head"><span id="handOwner">YOUR DECK</span><span id="handCount">7 CARDS</span></div>
-      <div class="hand" id="hand"></div>
+      <div class="arena">
+        <div class="status-bar">
+          <span class="dir-pill" id="dirPill">↻ CLOCKWISE</span>
+          <span class="msg-pill" id="msgPill">TAP A GLOWING CARD OR DRAW</span>
+        </div>
+        <div class="piles">
+          <div class="u-card deck-card" id="drawDeck" title="Draw a card"><span class="tl">+</span><span class="mid">UNO</span><span class="br">+</span></div>
+          <div class="discard-ring" id="discardRing"><div class="u-card" id="discardCard"></div></div>
+          <button type="button" class="uno-btn" id="unoBtn">UNO!</button>
+        </div>
+      </div>
+      <div class="seat-wrap seat-east seat-side hidden-seat" id="seat-east">
+        <div class="seat-head"><span class="seat-name">P4</span><span class="seat-cnt">7</span></div>
+        <div class="seat-cards"></div>
+      </div>
+      <div class="seat-wrap seat-south" id="seat-south">
+        <div class="seat-head"><span class="seat-name">PLAYER 1</span><span class="seat-cnt">7 CARDS</span></div>
+        <div class="seat-cards"></div>
+      </div>
     </div>
   </main>
 
@@ -171,6 +205,22 @@
     document.querySelectorAll('.hint-pulse').forEach((el) => el.classList.remove('hint-pulse'));
   }
 
+  function seatNames(count) {
+    if (count === 2) return ['south', 'north'];
+    if (count === 3) return ['south', 'west', 'north'];
+    return ['south', 'west', 'north', 'east'];
+  }
+
+  function seatEl(pIdx) {
+    const names = seatNames(players.length);
+    return document.getElementById('seat-' + (names[pIdx] || 'south'));
+  }
+
+  function seatCardsEl(pIdx) {
+    const el = seatEl(pIdx);
+    return el ? el.querySelector('.seat-cards') : null;
+  }
+
   function scheduleIdleHint() {
     clearIdleHint();
     if (over || busy || !players[cur] || players[cur].isAI) return;
@@ -180,7 +230,8 @@
       const playableIdx = p.hand.findIndex((c) => canPlay(c));
       if (playableIdx >= 0) {
         const card = p.hand[playableIdx];
-        const cEl = document.getElementById('hand').children[playableIdx];
+        const cardsContainer = seatCardsEl(cur);
+        const cEl = cardsContainer ? cardsContainer.querySelectorAll('.u-card')[playableIdx] : null;
         if (cEl) cEl.classList.add('hint-pulse');
         const cName = `${card.color === 'wild' ? '' : card.color.toUpperCase() + ' '}${labelOf(card)}`;
         if (p.hand.length === 2 && !unoCalled[cur]) {
@@ -300,30 +351,70 @@
     return el;
   }
 
-  function activeHumanIndex() {
-    if (!players[cur].isAI) return cur;
-    const firstHuman = players.findIndex((p) => !p.isAI);
-    return firstHuman >= 0 ? firstHuman : 0;
-  }
-
   function render() {
     const oppEl = document.getElementById('opponents');
-    const aiBox = document.getElementById('aiHandsBox');
     oppEl.innerHTML = '';
-    aiBox.innerHTML = '';
-    const viewIdx = activeHumanIndex();
+
+    // Hide all seats first, then populate active seats in clockwise seating order
+    ['south', 'west', 'north', 'east'].forEach((s) => {
+      const el = document.getElementById('seat-' + s);
+      if (el) { el.classList.add('hidden-seat'); el.classList.remove('active', 'opp-rot'); }
+    });
+
+    const names = seatNames(players.length);
     players.forEach((p, idx) => {
       const pill = document.createElement('div');
       pill.className = 'opp-pill' + (idx === cur ? ' active' : '');
       pill.innerHTML = `<span>${p.name}</span><span class="opp-cnt">${p.hand.length} CARDS</span>${p.hand.length === 1 ? '<span class="uno-tag">UNO!</span>' : ''}`;
       oppEl.appendChild(pill);
 
-      if (idx !== viewIdx) {
-        const slot = document.createElement('div');
-        slot.className = 'ai-deck-slot';
-        const shownCount = Math.min(12, p.hand.length);
-        slot.innerHTML = `<div class="ai-deck-label">${p.name}'S DECK</div><div class="opp-backs">${Array.from({ length: shownCount }, () => '<div class="opp-back">UNO</div>').join('')}</div>`;
-        aiBox.appendChild(slot);
+      const sName = names[idx];
+      const sEl = document.getElementById('seat-' + sName);
+      if (!sEl) return;
+      sEl.classList.remove('hidden-seat');
+      if (idx === cur) sEl.classList.add('active');
+      if (sName === 'north' && multiHuman) sEl.classList.add('opp-rot');
+
+      const isSide = sName === 'west' || sName === 'east';
+      sEl.querySelector('.seat-name').textContent = p.name;
+      sEl.querySelector('.seat-cnt').textContent = isSide ? `${p.hand.length}` : `${p.hand.length} CARDS`;
+
+      const cardsBox = sEl.querySelector('.seat-cards');
+      cardsBox.innerHTML = '';
+
+      // Show cards face-up ONLY when it is that human player's turn (or for sole human vs AI)
+      const showFaceUp = !p.isAI && (cur === idx || !multiHuman);
+      const myTurn = !over && !busy && cur === idx && !p.isAI;
+
+      if (showFaceUp) {
+        p.hand.forEach((card, ci) => {
+          const ok = myTurn && canPlay(card);
+          const cEl = renderCard(card, myTurn ? (ok ? 'playable' : 'dim') : '');
+          cEl.onclick = () => { if (ok) playCard(idx, ci); };
+          if (isSide) {
+            const slot = document.createElement('div');
+            slot.className = 'side-slot';
+            slot.appendChild(cEl);
+            cardsBox.appendChild(slot);
+          } else {
+            cardsBox.appendChild(cEl);
+          }
+        });
+      } else {
+        const shownCount = Math.min(isSide ? 8 : 12, p.hand.length);
+        for (let k = 0; k < shownCount; k++) {
+          const back = document.createElement('div');
+          back.className = 'card-back';
+          back.textContent = 'UNO';
+          if (isSide) {
+            const slot = document.createElement('div');
+            slot.className = 'side-slot';
+            slot.appendChild(back);
+            cardsBox.appendChild(slot);
+          } else {
+            cardsBox.appendChild(back);
+          }
+        }
       }
     });
 
@@ -338,23 +429,12 @@
     ring.style.borderColor = COLOR_HEX[activeColor] || '#fff';
     ring.style.boxShadow = `0 0 24px ${COLOR_HEX[activeColor] || '#fff'}66`;
 
-    const vp = players[viewIdx];
-    const myTurn = !over && !busy && cur === viewIdx && !vp.isAI;
-    document.getElementById('handOwner').textContent = vp.name === 'YOU' ? 'YOUR DECK' : `${vp.name}'S DECK`;
-    document.getElementById('handCount').textContent = `${vp.hand.length} CARDS`;
-
+    const curP = players[cur];
+    const humanTurn = !over && !busy && curP && !curP.isAI;
     const unoBtn = document.getElementById('unoBtn');
-    unoBtn.classList.toggle('called', !!unoCalled[viewIdx]);
+    unoBtn.classList.toggle('called', !!unoCalled[cur]);
 
-    const handEl = document.getElementById('hand');
-    handEl.innerHTML = '';
-    vp.hand.forEach((card, ci) => {
-      const ok = myTurn && canPlay(card);
-      const cEl = renderCard(card, myTurn ? (ok ? 'playable' : 'dim') : '');
-      cEl.onclick = () => { if (ok) playCard(viewIdx, ci); };
-      handEl.appendChild(cEl);
-    });
-    if (myTurn) scheduleIdleHint();
+    if (humanTurn) scheduleIdleHint();
     else clearIdleHint();
   }
 
@@ -389,12 +469,13 @@
 
     clearIdleHint();
     busy = true;
-    const handCards = document.getElementById('hand').children;
-    const sourceEl = (!p.isAI && handCards[cardIdx]) ? handCards[cardIdx] : document.getElementById('aiHandsBox');
+    const seatBox = seatCardsEl(pIdx);
+    const handCards = seatBox ? seatBox.querySelectorAll('.u-card') : [];
+    const sourceEl = (!p.isAI && handCards[cardIdx]) ? handCards[cardIdx] : seatBox;
     const discardEl = document.getElementById('discardCard');
 
     p.hand.splice(cardIdx, 1);
-    if (sourceEl && !p.isAI) sourceEl.style.visibility = 'hidden';
+    if (sourceEl && !p.isAI && handCards[cardIdx]) sourceEl.style.visibility = 'hidden';
     if (window.ValixisAudio) ValixisAudio.play('flip');
     await flyCard(sourceEl, discardEl, card);
     discard.push(card);
@@ -408,9 +489,9 @@
         setMsg(`${p.name} forgot UNO! (+2 penalty cards)`);
         const popPromise = showActionPop('FORGOT UNO!', "You didn't click UNO! Penalty: +2 cards", 2000);
         const deckEl = document.getElementById('drawDeck');
-        const handEl = document.getElementById('hand');
+        const targetSeat = seatCardsEl(pIdx);
         for (let k = 0; k < 2; k++) {
-          await flyCard(deckEl, handEl, null);
+          await flyCard(deckEl, targetSeat, null);
           const pen = drawOne();
           if (pen) p.hand.push(pen);
           render();
@@ -464,7 +545,7 @@
       setMsg(`${p.name} hit ${vic.name} with +2!`);
       const popPromise = showActionPop('+2 DRAW!', `${vic.name} draws 2 cards from the stack`, 1050);
       const deckEl = document.getElementById('drawDeck');
-      const targetEl = !vic.isAI ? document.getElementById('hand') : document.getElementById('aiHandsBox');
+      const targetEl = seatCardsEl(vicIdx);
       for (let k = 0; k < 2; k++) {
         await flyCard(deckEl, targetEl, null);
         const c = drawOne();
@@ -480,7 +561,7 @@
       setMsg(`${p.name} hit ${vic.name} with WILD +4 (${activeColor.toUpperCase()})!`);
       const popPromise = showActionPop('WILD +4!', `${vic.name} draws 4 cards · Color: ${activeColor.toUpperCase()}`, 1350);
       const deckEl = document.getElementById('drawDeck');
-      const targetEl = !vic.isAI ? document.getElementById('hand') : document.getElementById('aiHandsBox');
+      const targetEl = seatCardsEl(vicIdx);
       for (let k = 0; k < 4; k++) {
         await flyCard(deckEl, targetEl, null);
         const c = drawOne();
@@ -506,7 +587,7 @@
     const c = drawOne();
     if (!c) { busy = false; return; }
     if (window.ValixisAudio) ValixisAudio.play('move');
-    await flyCard(document.getElementById('drawDeck'), document.getElementById('hand'), null);
+    await flyCard(document.getElementById('drawDeck'), seatCardsEl(cur), null);
     p.hand.push(c);
     unoCalled[cur] = false;
     busy = false;
@@ -577,8 +658,8 @@
 
   document.getElementById('drawDeck').onclick = drawAction;
   document.getElementById('unoBtn').onclick = () => {
-    const idx = activeHumanIndex();
-    unoCalled[idx] = !unoCalled[idx];
+    if (over || busy || !players[cur] || players[cur].isAI) return;
+    unoCalled[cur] = !unoCalled[cur];
     if (window.ValixisAudio) ValixisAudio.play('collect');
     render();
   };
