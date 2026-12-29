@@ -23,11 +23,14 @@ description: >-
      - Trigger finish state and verify Share Score & Card + Copy Challenge Link.
    - **Mobile Landscape (`844×390` & `667×375`)**:
      - Verify `.btn-label` computed `display === 'none'`, `#health` bar is `<= 200px × 4px`, zero HUD overlaps, and Forge Gate toast stays clear of footer text.
+   - **Perf & Memory Sanity (`getPerfStats()`)**:
+     - Warm up each target biome once (accounting for lazy GPU uploads), then cycle back to World 1 and verify `textures`, `materials`, `batches`, and `geometries` stay flat (`0` unexplained upward drift).
    - Inspect every captured screenshot via `read_file` before committing.
 
 3. **Isolated Push (When Other Games Are Dirty)**
    - Run `git fetch origin` (`origin` points to `https://github.com/VALIXIS/valixis_games.git`).
    - If unrelated directories have local edits, create a temporary detached worktree at `origin/main`, mirror `soul-ember` (excluding `node_modules`), stage only `soul-ember` (plus `scripts/build-site.mjs` if edited), commit, push `HEAD:main`, and remove the worktree.
+   - After a detached-worktree push, local `git status` still shows `soul-ember/` modified; confirm pushed state with `git log -n 4 --oneline origin/main -- soul-ember` instead of re-committing or discarding local files.
 
 4. **Live Production Check**
    - After ~45s for deploy, fetch `https://games.valixis.tech/soul-ember/`, `/sw.js`, and `/art/soul-ember-title.webp` (with cache-busting query string).

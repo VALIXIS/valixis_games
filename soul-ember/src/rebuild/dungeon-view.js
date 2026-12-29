@@ -2,23 +2,37 @@ import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ROOMS,WALLS,FLOORS,PILLARS,TORCHES} from './dungeon.js';
 
-function stoneTexture(){
+function stoneTexture(biome=0){
  if(typeof document==='undefined')return new T.Texture();
- const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');ctx.fillStyle='#252924';ctx.fillRect(0,0,512,512);ctx.scale(0.5,0.5);let seed=912;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
+ const palettes=[
+  {bg:'#252924',hi:'#d0c5a426',crack:'#242b2788',base:[94,93,88],accent:'#b6a7792b'}, // 0: Ashen Cathedral
+  {bg:'#182627',hi:'#7dd3fc24',crack:'#0e2f30aa',base:[72,100,98],accent:'#38bdf826'}, // 1: Drowned Catacombs
+  {bg:'#202719',hi:'#a3e63522',crack:'#1d2b15aa',base:[84,96,70],accent:'#84cc1622'},  // 2: Thornbound Ossuary
+  {bg:'#0e0a1d',hi:'#a78bfa2e',crack:'#3b0764aa',base:[34,26,56],accent:'#c4b5fd2e'},  // 3: The Void Citadel
+  {bg:'#2f2112',hi:'#fbbf242c',crack:'#5c3a14aa',base:[142,108,62],accent:'#fde04724'},// 4: Sunscorched Necropolis
+  {bg:'#132433',hi:'#e0f2fe33',crack:'#0c4a6eaa',base:[102,136,158],accent:'#7dd3fc2e'},// 5: Rimebound Belfry
+  {bg:'#24110c',hi:'#f9731630',crack:'#7c2d12bb',base:[86,52,44],accent:'#fb923c2a'},  // 6: Sanguine Foundry
+  {bg:'#160e2e',hi:'#fef08a30',crack:'#4c1d95aa',base:[52,42,84],accent:'#fde0472e'},  // 7: The Shattered Crown
+ ];
+ const pal=palettes[biome%8]||palettes[0];
+ const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');ctx.fillStyle=pal.bg;ctx.fillRect(0,0,256,256);ctx.scale(0.25,0.25);let seed=912+biome*131;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)|0;return(seed>>>0)/4294967296;};
  for(let row=0;row<8;row++)for(let col=0;col<8;col++){
-  const x=col*128,y=row*128,v=88+rand()*24;ctx.fillStyle=`rgb(${v+6},${v+5},${v})`;ctx.beginPath();ctx.moveTo(x+4,y+5);ctx.lineTo(x+120,y+3);ctx.lineTo(x+125,y+12);ctx.lineTo(x+123,y+119);ctx.lineTo(x+113,y+125);ctx.lineTo(x+5,y+122);ctx.closePath();ctx.fill();
-  ctx.strokeStyle='#d0c5a426';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+5,y+120);ctx.lineTo(x+5,y+5);ctx.lineTo(x+119,y+5);ctx.stroke();
-  for(let j=0;j<160;j++){ctx.fillStyle=rand()>.5?'#0000000c':'#ded6bd0a';ctx.fillRect(x+rand()*120,y+rand()*120,1+rand()*9,1+rand()*4);}
-  if(rand()>.35){ctx.strokeStyle='#242b2788';ctx.lineWidth=1+rand();ctx.beginPath();ctx.moveTo(x+40,y+3);ctx.lineTo(x+51,y+32);ctx.lineTo(x+44,y+48);ctx.lineTo(x+65,y+74);ctx.lineTo(x+58,y+123);ctx.stroke();}
-  if(rand()>.6){ctx.fillStyle='#343d3030';for(let j=0;j<30;j++){ctx.beginPath();ctx.ellipse(x+rand()*120,y+120-rand()*8,rand()*8,rand()*3,0,0,7);ctx.fill();}}
+  const x=col*128,y=row*128,j=(rand()-0.5)*22;
+  const r=Math.max(12,Math.min(240,Math.round(pal.base[0]+j)));
+  const g=Math.max(12,Math.min(240,Math.round(pal.base[1]+j)));
+  const b=Math.max(12,Math.min(240,Math.round(pal.base[2]+j)));
+  ctx.fillStyle=`rgb(${r},${g},${b})`;ctx.beginPath();ctx.moveTo(x+4,y+5);ctx.lineTo(x+120,y+3);ctx.lineTo(x+125,y+12);ctx.lineTo(x+123,y+119);ctx.lineTo(x+113,y+125);ctx.lineTo(x+5,y+122);ctx.closePath();ctx.fill();
+  ctx.strokeStyle=pal.hi;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+5,y+120);ctx.lineTo(x+5,y+5);ctx.lineTo(x+119,y+5);ctx.stroke();
+  if(biome===6){ctx.fillStyle='#f9731644';ctx.fillRect(x+18,y+18,10,10);ctx.fillRect(x+96,y+96,10,10);}
+  if(rand()>.35){ctx.strokeStyle=pal.crack;ctx.lineWidth=2+rand()*2;ctx.beginPath();ctx.moveTo(x+40,y+3);ctx.lineTo(x+51,y+32);ctx.lineTo(x+44,y+48);ctx.lineTo(x+65,y+74);ctx.lineTo(x+58,y+123);ctx.stroke();}
+  if(biome===3||biome===7){if(rand()>.55){ctx.fillStyle=pal.hi;ctx.fillRect(x+32+rand()*60,y+32+rand()*60,5,5);}}
  }
- // Worn processional cuts avoid circular targeting-like marks under actors.
- ctx.strokeStyle='#b6a7792b';ctx.lineWidth=3;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(430+i*24,430);ctx.lineTo(448+i*21,448);ctx.lineTo(430+i*24,466);ctx.stroke();ctx.beginPath();ctx.moveTo(594-i*24,558);ctx.lineTo(576-i*21,576);ctx.lineTo(594-i*24,594);ctx.stroke();}
+ ctx.strokeStyle=pal.accent;ctx.lineWidth=4;for(let i=-3;i<=3;i++){ctx.beginPath();ctx.moveTo(430+i*24,430);ctx.lineTo(448+i*21,448);ctx.lineTo(430+i*24,466);ctx.stroke();ctx.beginPath();ctx.moveTo(594-i*24,558);ctx.lineTo(576-i*21,576);ctx.lineTo(594-i*24,594);ctx.stroke();}
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,2);tex.anisotropy=1;return tex;
 }
 export class DungeonView{
  constructor(scene){
-  this.root=new T.Group();scene.add(this.root);this.rooms=[];this.arches=[];this.texture=stoneTexture();
+  this.root=new T.Group();scene.add(this.root);this.rooms=[];this.arches=[];this._floorTextures=new Map();this._lastFloorBiome=0;this.texture=stoneTexture(0);this._floorTextures.set(0,this.texture);
   this.stone=[0x565c58,0x62665f,0x484e4c,0x727368,0x353d3c].map(color=>new T.MeshStandardMaterial({color,roughness:.98}));
   this.iron=new T.MeshStandardMaterial({color:0x242c2e,roughness:.64,metalness:.65});this.brass=new T.MeshStandardMaterial({color:0x8b7147,roughness:.65,metalness:.45});
   this.cloth=new T.MeshStandardMaterial({color:0x62302d,roughness:1,side:T.DoubleSide});
@@ -266,6 +280,12 @@ export class DungeonView{
  }
  update(player,time,biome,reduced,bossActive=false,bossPhase=1,highVisuals=false){
   const bIdx=biome%8;
+  if(this._lastFloorBiome!==bIdx){
+   this._lastFloorBiome=bIdx;
+   if(!this._floorTextures.has(bIdx))this._floorTextures.set(bIdx,stoneTexture(bIdx));
+   this.floorMaterial.map=this._floorTextures.get(bIdx);
+   this.floorMaterial.needsUpdate=true;
+  }
   this.regionProps.forEach((g,i)=>g.visible=i===bIdx);
   this.cloth.color.setHex([0x62302d,0x345957,0x515737,0x3b185f,0x8a6128,0x356482,0x7d2c20,0x4c3682][bIdx]||0x3b185f);
   const abbotTones=[0xff4411,0x2288ff,0xaa22ff];

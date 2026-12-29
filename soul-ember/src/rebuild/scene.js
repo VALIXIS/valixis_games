@@ -851,8 +851,8 @@ export class Scene{
  }
  draw(game,clock,hero='cinder',reduced=false){
   if(this.contextLost)return;
+  const frame=this.lastClock?Math.min(.1,clock-this.lastClock):1/60;
   if(game?.state==='playing'&&this.lastClock){
-   const frame=Math.min(.1,clock-this.lastClock);
    this.frameAverage=this.frameAverage*.97+frame*.03;
    this.updateDrs(frame);
    if(this.qualityMode==='auto'&&++this.qualitySamples>25&&this.frameAverage>.0175&&!this.reducedQuality){
@@ -863,7 +863,7 @@ export class Scene{
   if(!this.cameraImpulse)this.cameraImpulse=new T.Vector2();
   const low=reduced||this.reducedQuality,p=game?.player||{id:'hero',x:0,z:0,dx:0,dz:1,vx:0,vz:0,moving:false};
   this.lastHeroPos={x:p.x,z:p.z};
-  if(this.hitstop>0){this.hitstop=0;}
+  if(this.hitstop>0){this.hitstop=Math.max(0,this.hitstop-Math.min(0.05,frame));}
   const biome=game?.biome||0,active=game?.hero||hero,spec=modelFor(active);
   const activeBoss=game?.enemies?.find(e=>e.boss&&e.hp>0);
   const bossActive=!!activeBoss;
@@ -940,7 +940,7 @@ export class Scene{
 
   // Sync Entities, Corpses, Projectiles, Drops and Zones
   const seen=this._seenSet;seen.clear();const sync=(id,create,update)=>{seen.add(id);let obj=this.objects.get(id);if(!obj){obj=create();this.objects.set(id,obj);}update(obj);};
-  if(game&&this.hero){const asc=!!game?.player?.ascendedWeapon;sync('hero-shadow',()=>{const s=new T.Mesh(this.geo.decalDisk,this.decalMat(0x050806,.42));s.scale.setScalar(.86);return s;},o=>{o.position.set(p.x,.045,p.z);});sync('hero-locator',()=>{const r=new T.Mesh(this.geo.ring,this.mat(asc?0x38bdf8:0xffd700,'glass',true));r.rotation.x=Math.PI/2;return r;},o=>{o.material=this.mat(asc?0x38bdf8:0xffd700,'glass',true);o.position.set(p.x,.065,p.z);o.scale.setScalar((asc?.96:.82)+Math.sin(clock*5)*.05);o.rotation.z=clock*(asc?2.4:1.4);});sync('hero-pointer',()=>{const g=new T.Group(),tip=new T.Mesh(this.geo.cone,this.mat(asc?0x7dd3fc:0xffe277,'glass',true));tip.rotation.x=Math.PI/2;tip.scale.set(.26,.34,.26);g.add(tip);return g;},o=>{const ang=Math.atan2(p.dx||0,p.dz||1);o.position.set(p.x+Math.sin(ang)*(asc?1.2:1.08),.12,p.z+Math.cos(ang)*(asc?1.2:1.08));o.rotation.set(0,ang,clock*4.5);});}
+  if(game&&this.hero){const asc=!!game?.player?.ascendedWeapon;sync('hero-shadow',()=>{const s=new T.Mesh(this.geo.decalDisk,this.decalMat(0x050806,.42));s.scale.setScalar(.86);return s;},o=>{o.position.set(p.x,.045,p.z);});sync('hero-locator',()=>{const r=new T.Mesh(this.geo.ring,this.mat(asc?0x38bdf8:0xffd700,'glass',true));r.rotation.x=Math.PI/2;return r;},o=>{o.material=this.mat(asc?0x38bdf8:0xffd700,'glass',true);o.position.set(p.x,.065,p.z);o.scale.setScalar((asc?.96:.82)+Math.sin(clock*5)*.05);o.rotation.z=clock*(asc?2.4:1.4);});sync('hero-pointer',()=>{const g=new T.Group(),tip=new T.Mesh(this.geo.cone,this.mat(asc?0x7dd3fc:0xffe277,'glass',true));tip.rotation.x=Math.PI/2;tip.scale.set(.26,.34,.26);g.add(tip);return g;},o=>{const ang=Math.atan2(p.dx||0,p.dz||1);o.position.set(p.x+Math.sin(ang)*(asc?1.2:1.08),.12,p.z+Math.cos(ang)*(asc?1.2:1.08));o.rotation.set(0,ang,clock*4.5);});if(p.level===1&&game.time<45){const xpDrop=game.loot?.find(l=>l.kind==='xp')||Object.values(game.roomEvents||{}).find(ev=>ev&&!ev.used&&ev.state!=='cleared');if(xpDrop){const distL=Math.hypot(xpDrop.x-p.x,xpDrop.z-p.z);if(distL>2.2){const ba=Math.atan2(xpDrop.x-p.x,xpDrop.z-p.z);sync('onboarding-beacon',()=>{const b=new T.Mesh(this.geo.cone,this.decalMat(0x4ade80,.7));b.rotation.x=Math.PI/2;b.scale.set(.28,.55,.28);return b;},o=>{o.position.set(p.x+Math.sin(ba)*2.0,.18,p.z+Math.cos(ba)*2.0);o.rotation.set(Math.PI/2,ba,0);});}}}}
   for(const e of game?.enemies||[]){
    if(Math.hypot(e.x-p.x,e.z-p.z)>36)continue;
    sync(e.id,()=>this.character(e.type),o=>this.animate(o,e,clock,low));
@@ -1068,10 +1068,12 @@ export class Scene{
     this.detailPlate(o,0x2b2b30,[.22,.1,0],[.1,.55,.58],'metal');
     this.detailPlate(o,0x2b2b30,[-.22,.1,0],[.1,.55,.58],'metal');
     this.mesh(o,this.geo.gem,0xffd700,[.4,.4,.4],[0,.08,.3],'metal',true);
+    const beam=new T.Mesh(this.geo.cylinder,this.decalMat(0xfacc15,.22));beam.scale.set(.32,3.4,.32);beam.position.set(0,1.7,0);o.add(beam);
    }else if(kind==='bosscore'){
     this.mesh(o,this.geo.gem,0xffe277,[2.2,2.9,2.2],[0,0,0],'glass',true);
     this.mesh(o,this.geo.ring,0xffd700,[.65,.65,.65],[0,0,0],'metal',true);
     const r2=this.mesh(o,this.geo.ring,0xffaa33,[.8,.8,.8],[0,0,0],'metal',true);r2.rotation.x=Math.PI/3;
+    const beam=new T.Mesh(this.geo.cylinder,this.decalMat(0xffd700,.28));beam.scale.set(.45,5.2,.45);beam.position.set(0,2.6,0);o.add(beam);
    }else if(kind==='mote'){
     this.mesh(o,this.geo.cone,0xff5511,[.5,1.3,.5],[0,0,0],'glass',true);
     this.mesh(o,this.geo.orb,0xffbe33,[.7,.7,.7],[0,.15,0],'glass',true);
@@ -1087,6 +1089,7 @@ export class Scene{
    }else if(kind==='crest'){
     this.mesh(o,this.geo.cylinder,0xffd700,[.85,.12,.85],[0,0,0],'metal',true);
     this.mesh(o,this.geo.gem,0x38bdf8,[.6,.9,.6],[0,.1,0],'glass',true);
+    const beam=new T.Mesh(this.geo.cylinder,this.decalMat(0x38bdf8,.22));beam.scale.set(.3,3.8,.3);beam.position.set(0,1.9,0);o.add(beam);
    }else if(kind==='gold'){
     this.mesh(o,this.geo.box,0xd99b26,[.52,.16,.28],[0,0,0],'gold',false);
     this.mesh(o,this.geo.box,0xfef08a,[.48,.08,.24],[0,.09,0],'gold');

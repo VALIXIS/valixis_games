@@ -3058,7 +3058,7 @@ test('Redesign: Full-color enemies everywhere (no farMaterial gray swap)', async
   const sceneSrc = fs.readFileSync(new URL('../src/rebuild/scene.js', import.meta.url), 'utf8');
   assert(!sceneSrc.includes('0x62685c'), 'Old gray farMaterial color removed');
   assert(sceneSrc.includes('const far=false;'), 'Distance-based gray LOD disabled');
-  assert(sceneSrc.includes('if(this.hitstop>0){this.hitstop=0;}'), 'Frame-skipping hitstop return removed');
+  assert(sceneSrc.includes('if(this.hitstop>0){this.hitstop=Math.max(0,this.hitstop-Math.min(0.05,frame));}'), 'Frame-skipping hitstop return replaced with smooth visual decay');
 });
 
 test('Public Launch: challenge URL roundtrip, sanitization, and local daily challenge', async () => {
@@ -3239,4 +3239,43 @@ test('Batch B: Worlds 5–8 have distinct bespoke InstancedMesh landmark groups 
   const farCol = dv.celestialColumns.find(c => Math.hypot(c.baseX, c.baseZ) >= 45);
   assert(farCol, 'Exists at least one Void column >= 45m from center');
   assert.equal(farCol.group.visible, false, 'Far Void column culled cleanly');
+});
+
+test('Batch C: honest wave-aware bounties, daily/weekly streak defaults & real hitstop decay', () => {
+  const g = new Game({ seed: 505 });
+  assert.equal(g.globalWave, 1);
+  assert.equal(g.currentBounty.targetType, 'thrall', 'Wave 1 bounty only targets unlocked Ash Thrall');
+  assert.equal(g.currentBounty.targetAffix, null, 'Wave 1 bounty has no affix when eliteCap === 0');
+  const spawned = g.spawn('thrall', { x: 4, z: 0 }, { bountyTarget: true });
+  assert.equal(spawned.bountyTarget, true, 'Matching explicit bounty target is marked');
+  assert.equal(g.getBountyTarget()?.id, spawned.id, 'getBountyTarget returns living bounty foe');
+
+  const p = readProgress({ getItem: () => null, setItem: () => {} });
+  assert.deepEqual(p.dailyClaimed, {});
+  assert.deepEqual(p.weeklyClaimed, {});
+  assert.equal(p.dailyStreak, 0);
+  assert.deepEqual(p.discovered, { enemies: [], bosses: [], relics: [], sets: [] });
+  assert.deepEqual(p.achievements, []);
+
+  // startWave into World 5 auto-refreshes stale World 1 bounty
+  g.startWave(4 * 3 + 1);
+  assert.equal(g.currentBounty.biome, 4, 'Bounty refreshes automatically on world change');
+});
+
+test('Batch D & E: Worlds 5–8 unique attack IDs, per-biome floor textures, 12 achievements & standalone packer', async () => {
+  const { ACHIEVEMENTS } = await import('../src/rebuild/content.js');
+  assert.equal(ACHIEVEMENTS.length, 12, '12 achievement medals registered');
+  assert(ACHIEVEMENTS.every(a => a.rewardGold > 0 && typeof a.check === 'function'));
+
+  const w5to8 = ['dune_mummy','jackal_raider','solar_acolyte','obelisk_guard','frost_thrall','glacier_hound','rime_archer','ice_colossus','slag_brute','cinder_stalker','bellows_mage','anvil_golem','star_wraith','prism_sentinel','crown_weaver','eclipse_hound'];
+  const firstIds = w5to8.map(id => ENEMY_ATTACKS[id][0].id);
+  assert.equal(new Set(firstIds).size, 16, 'All 16 World 5–8 enemies own distinct signature attack IDs');
+
+  const dv = new DungeonView(new THREE.Scene());
+  for (let b = 0; b < 8; b++) {
+    dv.update({ x: 0, z: 0 }, 1.0, b, false, false, 1, false);
+    assert(dv._floorTextures.has(b), `World ${b + 1} owns cached floor texture`);
+  }
+
+  assert(fs.existsSync(new URL('../scripts/package-itch.mjs', import.meta.url)), 'Standalone itch/portal packager exists');
 });

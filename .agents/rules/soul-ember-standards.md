@@ -17,15 +17,17 @@ trigger: model_decision
 3. **Calm, Zero-Lag Browser Rendering (Potato / Mid-End PC Target)**
    - Never allocate `new THREE.MeshBasicMaterial` or `new THREE.MeshStandardMaterial` per dynamic entity (zones, bolts, sparks, loot); cache and reuse shared materials.
    - Prune and dispose unused `InstancedMesh` entries in `this.batches` on biome transitions/resets so GPU buffers never accumulate across worlds.
+   - Track `renderer.info.memory.geometries` alongside `batches`, `textures`, and `materials` in QA — steady-state round-trips back to World 1 must not creep upward.
    - Keep dynamic enemies full-color everywhere (never gray out distant enemies in other rooms).
    - Default to calm `auto` quality (`dpr 1.0`, no shadows, one-way DRS on sustained severe lag); reserve extra effects/shadows for explicit `high` mode.
    - Never write `innerHTML` or mutate DOM `style.top`/`style.left` every frame for HUD/damage numbers; diff HUD state before DOM writes and animate floating numbers via CSS `transform: translate3d(...)`.
 
 4. **Anti-Stuck Wave, Boss & Zone Invariants**
-   - Keep **one** single source of truth for wave → pre-boss story → boss → post-boss story → Forge → next world transitions. Never leave legacy timer-based boss spawns that hijack waves mid-combat.
+   - Keep **one** single source of truth for unranked wave → pre-boss story → boss → post-boss story → Forge → next world transitions. Keep the deterministic `115s` boss timer strictly gated behind `this.ranked` so it never hijacks unranked wave mode or breaks ranked tests.
    - Tag non-wave spawns (Vault trials, boss adds) so they never inflate `waveKilled`, break `maxAlive`, or finish waves prematurely.
    - Never blindly `splice(0, ...)` persistent world zones (`gravityWell`, boss singularities) when enforcing zone caps; evict expired or lowest-priority temporary zones first.
    - Purge enemy windup warnings when their owner dies or a boss shifts phase, and ensure waves cannot stall on an unreachable last enemy.
+   - **Honest Objectives & Rewards:** Bounties, quests, and HUD callouts must only target enemies/affixes that can actually spawn in the current wave and unlock tier, and any advertised `rewardGold` (Daily/Weekly/bounty) must be paid out in `settle()` or claim handlers.
 
 5. **Branding, Zero Emojis & Input Safety**
    - Standardize title, metadata, telemetry, and logo artwork on **Soul Ember — The Last Light** (never `"SURVIVORS"`).

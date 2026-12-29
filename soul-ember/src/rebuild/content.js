@@ -141,3 +141,18 @@ export function getWeeklyChallenge(date=new Date()){
  const hero=heroes[week%heroes.length];
  return {id:`${year}-W${week}`,seed,hero,modifier:modId,modifierInfo:CHALLENGE_MODIFIERS[modId],rewardGold:350};
 }
+
+export const ACHIEVEMENTS=[
+ {id:'first_light',name:'First Light',desc:'Claim your first victory.',rewardGold:120,check:p=>p.victories>=1},
+ {id:'slayer_100',name:'Ashen Reaping',desc:'Slay 100 enemies.',rewardGold:80,check:p=>p.totalKills>=100},
+ {id:'slayer_1000',name:'Gravetide',desc:'Slay 1,000 enemies.',rewardGold:200,check:p=>p.totalKills>=1000},
+ {id:'boss_1',name:'Seal Breaker',desc:'Defeat your first Guardian.',rewardGold:100,check:p=>p.bossKills>=1},
+ {id:'boss_10',name:'Warden Slayer',desc:'Defeat 10 Guardians.',rewardGold:180,check:p=>p.bossKills>=10},
+ {id:'boss_25',name:'Guardian Bane',desc:'Defeat 25 Guardians.',rewardGold:300,check:p=>p.bossKills>=25},
+ {id:'ascend_1',name:'Deepwalker',desc:'Reach Ascension / Rift 1.',rewardGold:150,check:p=>p.bestAscension>=1},
+ {id:'ascend_3',name:'Unbroken',desc:'Reach Ascension / Rift 3.',rewardGold:300,check:p=>p.bestAscension>=3},
+ {id:'daily_1',name:'Daily Pilgrim',desc:'Complete a Daily Challenge.',rewardGold:100,check:p=>Object.keys(p.dailyClaimed||{}).length>=1},
+ {id:'streak_3',name:'Ember Habit',desc:'Reach a 3-day Daily streak.',rewardGold:200,check:p=>(p.dailyStreak||0)>=3},
+ {id:'codex_12',name:'Scholar of Ash',desc:'Discover 12 enemy types.',rewardGold:120,check:p=>(p.discovered?.enemies?.length||0)>=12},
+ {id:'relic_sets_3',name:'Master Forger',desc:'Activate 3 Relic Set synergies.',rewardGold:200,check:p=>(p.discovered?.sets?.length||0)>=3},
+];
