@@ -724,7 +724,7 @@ export class Scene{
   d.wings.forEach((w,i)=>w.rotation.z=(i%2?-1:1)*(1.08+(reduced?0:Math.sin(clock*8+i+d.seed)*.32)));
 
   if(d.body){
-   const stateColor=hit?0xffffff:entity.freeze>0?0x83d9e6:spec.primary;
+   const stateColor=hit?0xffffff:entity.freeze>0?0x7dd3fc:entity.burn>0?0xfb923c:entity.poison>0?0xa3e635:spec.primary;
    d.body.material=this.mat(stateColor,spec.armor?'metal':spec.kind==='wraith'?'glass':'cloth',spec.kind==='wraith');
   }
 
@@ -919,7 +919,9 @@ export class Scene{
    }
    this.cameraFocus.x+=(targetX-this.cameraFocus.x)*0.07;
    this.cameraFocus.y+=(targetZ-this.cameraFocus.y)*0.07;
-  }else this.cameraFocus.set(-2.5,0);
+  }else{
+   this.cameraFocus.set(reduced?-2.5:-2.5+Math.sin(clock*.22)*1.4,reduced?0:Math.cos(clock*.16)*1.1);
+  }
 
   const trauma=game?.trauma||0,t=trauma*trauma;
   const shakeX=this.qualityMode==='high'&&!low?Math.sin(clock*53)*t*0.22:0;
@@ -998,7 +1000,8 @@ export class Scene{
     const g=new T.Group();
     if(ev.type==='altar'){
      this.mesh(g,this.geo.cylinder,0x252a26,[1.8,.9,1.8],[0,.45,0],'stone');
-     this.mesh(g,this.geo.decalRing,0xdc2626,[2.2,1,2.2],[0,.03,0],'glass',true);
+     const ring=this.mesh(g,this.geo.decalRing,0xdc2626,[2.2,1,2.2],[0,.03,0],'glass',true);
+     ring.name='ring';
      const gem=this.mesh(g,this.geo.gem,0xef4444,[1.4,2.2,1.4],[0,1.3,0],'glass',true);
      gem.name='gem';
     }else if(ev.type==='vault'){
@@ -1012,6 +1015,8 @@ export class Scene{
     }else if(ev.type==='campfire'){
      const pit=this.mesh(g,this.geo.torus,0x484e4c,[1.2,.3,1.2],[0,.15,0],'stone');
      pit.rotation.x=Math.PI/2;
+     const ring=this.mesh(g,this.geo.decalRing,0xf59e0b,[2.1,1,2.1],[0,.03,0],'glass',true);
+     ring.name='ring';
      const flame=this.mesh(g,this.geo.cone,0xff7722,[.8,1.4,.8],[0,.7,0],'glass',true);
      flame.name='flame';
     }else if(ev.type==='summonStone'){
@@ -1025,18 +1030,26 @@ export class Scene{
     return g;
    },o=>{
     o.position.set(ev.x,0,ev.z);
+    const nearShrine=!ev.used&&ev.state!=='cleared'&&Math.hypot(ev.x-p.x,ev.z-p.z)<=8.5;
+    const proxPulse=nearShrine?(1.15+Math.sin(clock*7)*.1):1.0;
+    const shRing=o.getObjectByName('ring');
+    if(shRing){
+     shRing.visible=!ev.used;
+     const baseSc=ev.type==='summonStone'?1.6:ev.type==='campfire'?2.1:2.2;
+     shRing.scale.set(baseSc*proxPulse,shRing.rotation.x?baseSc*proxPulse:1,baseSc*proxPulse);
+    }
     if(ev.type==='altar'){
      const gem=o.getObjectByName('gem');
      if(gem){
-      gem.position.y=1.3+Math.sin(clock*2.5+ev.room)*.12;
-      gem.rotation.y=clock*1.2;
+      gem.position.y=1.3+Math.sin(clock*(nearShrine?4.5:2.5)+ev.room)*.12;
+      gem.rotation.y=clock*(nearShrine?2.2:1.2);
       if(ev.used)gem.scale.set(.7,.8,.7);
      }
     }else if(ev.type==='vault'){
      const trialRing=o.getObjectByName('trialRing');
      if(trialRing){
       trialRing.rotation.y=clock*.5;
-      const pulse=ev.state==='active'?(1+Math.sin(clock*8)*.08):1;
+      const pulse=ev.state==='active'?(1+Math.sin(clock*8)*.08):proxPulse;
       trialRing.scale.setScalar(3.4*pulse);
      }
     }else if(ev.type==='campfire'){
@@ -1045,6 +1058,9 @@ export class Scene{
       const flicker=1+Math.sin(clock*14+ev.room)*.12+Math.cos(clock*22)*.08;
       flame.scale.set(.8*(ev.used?.35:flicker),(ev.used?.4:1.4*flicker),.8*(ev.used?.35:flicker));
      }
+    }else if(ev.type==='summonStone'){
+     const rg=o.getObjectByName('runeGem');
+     if(rg){rg.position.y=1.8+Math.sin(clock*3.2+ev.room)*.12;rg.rotation.y=clock*(nearShrine?2.6:1.1);}
     }
    });
   }
@@ -1239,7 +1255,8 @@ export class Scene{
     const scale=(f.kind==='impact'?1-t:Math.sin(t*Math.PI))*Math.max(.35,Math.min(6.0,f.radius));
     o.scale.setScalar(Math.max(.08,scale));o.rotation.y=clock*2.4;
    });
-   if(this.qualityMode==='high'&&!low&&f.kind!=='warning')for(let i=0;i<(f.kind==='ultimate'?5:3);i++){
+   const sparkN=this.qualityMode==='high'&&!low?(f.kind==='ultimate'?5:3):(!low&&this.qualityMode!=='performance'&&(f.kind==='impact'||f.kind==='shockwave')?2:0);
+   if(sparkN>0)for(let i=0;i<sparkN;i++){
     const a=i*2.399+f.id;
     sync(`spark:${f.id}:${i}`,()=>this._sparkPool.pop()||new T.Mesh(this.geo.orb,this.mat(f.color,'glass',true)),o=>{o.material=this.mat(f.color,'glass',true);
      o.position.set(f.x+Math.sin(a)*t*f.radius,.35+Math.sin(t*Math.PI)*(i%3+1)*.3,f.z+Math.cos(a)*t*f.radius);

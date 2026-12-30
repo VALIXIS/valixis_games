@@ -21,11 +21,13 @@ try {
   let html = fs.readFileSync(indexPath, 'utf8');
 
   // Replace parent-relative portal scripts with safe inline no-op shims
-  const shim = `<script>window.ValixisTelemetry=window.ValixisTelemetry||{init(){},startGame(){},milestone(){},gameOver(){}};window.ValixisSDK=window.ValixisSDK||{isPortal(){return false},gameplayStart(){},gameplayStop(){},happytime(){},canShowRewarded(){return false},requestRewardedAd(){return Promise.resolve({rewarded:false})},requestMidgameAd(){return Promise.resolve()}};</script>`;
+  const shim = `<script>window.ValixisTelemetry=window.ValixisTelemetry||{init(){},startGame(){},milestone(){},gameOver(){}};window.ValixisSDK=window.ValixisSDK||{isPortal(){return false},registerAudioHooks(){},loadingStart(){},loadingStop(){},init(){return Promise.resolve()},gameplayStart(){},gameplayStop(){},happytime(){},canShowRewarded(){return false},requestRewardedAd(){return Promise.resolve({rewarded:false})},requestMidgameAd(){return Promise.resolve()}};</script>`;
   html = html
+    .replace(/<script>[\s\S]*?Safe ValixisSDK default[\s\S]*?<\/script>/g, shim)
     .replace(/<script\s+src="\.\.\/assets\/js\/valixis-sdk-adapter\.js"><\/script>/g, shim)
     .replace(/<script\s+src="\.\.\/assets\/js\/valixis-telemetry\.js"><\/script>/g, '')
-    .replace(/<script>\s*if \('serviceWorker' in navigator[\s\S]*?<\/script>/g, '<!-- standalone portal build: SW omitted -->');
+    .replace(/<script>\s*if \('serviceWorker' in navigator[\s\S]*?<\/script>/g, '<!-- standalone portal build: SW omitted -->')
+    .replace(/<span>NO ACCOUNT REQUIRED<\/span>/, '<a href="https://games.valixis.tech/soul-ember/" target="_blank" rel="noopener noreferrer" style="color:#d4af37;text-decoration:none;">WEB EDITION &amp; DAILY SEEDS · GAMES.VALIXIS.TECH</a>');
 
   fs.writeFileSync(indexPath, html, 'utf8');
   fs.mkdirSync(outDir, { recursive: true });

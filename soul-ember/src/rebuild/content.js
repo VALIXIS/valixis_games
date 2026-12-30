@@ -142,6 +142,14 @@ export function getWeeklyChallenge(date=new Date()){
  return {id:`${year}-W${week}`,seed,hero,modifier:modId,modifierInfo:CHALLENGE_MODIFIERS[modId],rewardGold:350};
 }
 
+export function getNextDailyResetText(date=new Date()){
+ const next=Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate()+1);
+ const mins=Math.max(1,Math.floor((next-date.getTime())/60000));
+ const h=Math.floor(mins/60),m=mins%60;
+ return `${String(h).padStart(2,'0')}h ${String(m).padStart(2,'0')}m`;
+}
+export const DAILY_STREAK_BONUSES={3:150,7:400};
+
 export const ACHIEVEMENTS=[
  {id:'first_light',name:'First Light',desc:'Claim your first victory.',rewardGold:120,check:p=>p.victories>=1},
  {id:'slayer_100',name:'Ashen Reaping',desc:'Slay 100 enemies.',rewardGold:80,check:p=>p.totalKills>=100},

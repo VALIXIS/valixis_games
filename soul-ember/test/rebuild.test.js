@@ -3279,3 +3279,39 @@ test('Batch D & E: Worlds 5–8 unique attack IDs, per-biome floor textures, 12 
 
   assert(fs.existsSync(new URL('../scripts/package-itch.mjs', import.meta.url)), 'Standalone itch/portal packager exists');
 });
+
+test('LinkedIn Growth 25-Update Suite: Wave 1 opening pack, daily reset timer, streak milestones, rich share post & zero-emoji icons', async () => {
+  const { getNextDailyResetText, DAILY_STREAK_BONUSES } = await import('../src/rebuild/content.js');
+  const { buildSocialPostText } = await import('../src/rebuild/share.js');
+
+  // Wave 1 fast-start opening pack spawns 3 visible thralls within 0.2s
+  const g = new Game({ seed: 777 });
+  assert.equal(g.enemies.length, 0, 'Constructor leaves enemies clean for deterministic tests');
+  tick(g, 15);
+  assert.equal(g.enemies.length, 3, 'Wave 1 spawns 3 opening enemies within 0.25s');
+
+  // Daily countdown & streak milestones
+  const resetTxt = getNextDailyResetText(new Date('2026-12-30T10:15:00Z'));
+  assert.equal(resetTxt, '13h 45m');
+  assert.equal(DAILY_STREAK_BONUSES[3], 150);
+  assert.equal(DAILY_STREAK_BONUSES[7], 400);
+
+  // Progress normalizes cleanHud, bestScores & streakBonusClaimed
+  const p = readProgress({ getItem: () => null, setItem: () => {} });
+  assert.equal(p.cleanHud, false);
+  assert.deepEqual(p.bestScores, {});
+  assert.deepEqual(p.streakBonusClaimed, {});
+
+  // Social post builder preserves challenge URL and hashtags
+  const post = buildSocialPostText({
+    hero: 'grave', heroName: 'Grave Knight', worldNumber: 5, globalWave: 14,
+    score: 4250, kills: 190, seed: 808, setNames: ['Apex Predator'], relicNames: ['Glass Fang']
+  });
+  assert(post.includes('https://games.valixis.tech/soul-ember/?seed=808&hero=grave&wave=14&beat=4250'));
+  assert(post.includes('Apex Predator'));
+  assert(post.includes('#SoulEmber'));
+
+  // icons.js must contain zero Unicode emojis
+  const iconSrc = fs.readFileSync(new URL('../src/rebuild/icons.js', import.meta.url), 'utf8');
+  assert(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(iconSrc), 'icons.js must contain zero Unicode emojis');
+});

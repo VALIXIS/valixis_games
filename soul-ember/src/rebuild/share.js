@@ -79,6 +79,13 @@ export function buildShareText(stats = {}) {
   };
 }
 
+export function buildSocialPostText(stats = {}) {
+  const share = buildShareText(stats);
+  const buildBits = [...(stats.setNames || []), ...(stats.relicNames || [])].slice(0, 3);
+  const buildLine = buildBits.length ? ` Build: ${buildBits.join(" · ")}.` : "";
+  return `${share.text}${buildLine}\nPlay free (no download): ${share.url}\n#SoulEmber #VALIXISGames #BrowserGames #Roguelite`;
+}
+
 export function renderShareCardCanvas(stats = {}) {
   if (typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
@@ -86,6 +93,8 @@ export function renderShareCardCanvas(stats = {}) {
   canvas.height = 630;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+
+  const accent = stats.heroColor || "#d4af37";
 
   // Deep obsidian-emerald dark fantasy backdrop
   const bg = ctx.createLinearGradient(0, 0, 1200, 630);
@@ -95,10 +104,10 @@ export function renderShareCardCanvas(stats = {}) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 1200, 630);
 
-  // Subtle amber ember glow on the right
+  // Subtle hero-tinted ember glow on the right
   const glow = ctx.createRadialGradient(930, 315, 24, 930, 315, 360);
-  glow.addColorStop(0, "rgba(212, 175, 55, 0.24)");
-  glow.addColorStop(0.5, "rgba(203, 112, 75, 0.10)");
+  glow.addColorStop(0, "rgba(212, 175, 55, 0.28)");
+  glow.addColorStop(0.5, "rgba(203, 112, 75, 0.12)");
   glow.addColorStop(1, "rgba(0, 0, 0, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 1200, 630);
@@ -114,37 +123,43 @@ export function renderShareCardCanvas(stats = {}) {
   // Eyebrow & title
   ctx.fillStyle = "#b9aa7f";
   ctx.font = '600 18px "Cinzel", Georgia, serif';
-  ctx.fillText("VALIXIS GAMES  /  EXPEDITION RECORD", 84, 112);
+  ctx.fillText("VALIXIS GAMES  /  EXPEDITION RECORD", 84, 108);
 
   ctx.fillStyle = "#f2ead4";
   ctx.font = '700 58px "Cinzel", Georgia, serif';
-  ctx.fillText("SOUL EMBER", 84, 184);
+  ctx.fillText("SOUL EMBER", 84, 176);
 
-  ctx.fillStyle = "#d4af37";
+  ctx.fillStyle = accent;
   ctx.font = '600 22px "Cinzel", Georgia, serif';
-  ctx.fillText("THE LAST LIGHT  ·  BEAT MY SEED", 84, 224);
+  ctx.fillText("THE LAST LIGHT  ·  BEAT MY SEED", 84, 214);
 
   // Divider
   ctx.fillStyle = "#b39869";
-  ctx.fillRect(84, 250, 140, 2);
+  ctx.fillRect(84, 236, 140, 2);
 
   // Hero & Outcome line
   const status = stats.victory ? "SANCTUARY CONQUERED" : "EXPEDITION COMPLETE";
   ctx.fillStyle = stats.victory ? "#86efac" : "#f5c842";
-  ctx.font = '700 20px "Inter", system-ui, sans-serif';
-  ctx.fillText(status, 84, 298);
+  ctx.font = '700 18px "Inter", system-ui, sans-serif';
+  ctx.fillText(status, 84, 276);
 
   ctx.fillStyle = "#ede5cf";
-  ctx.font = '700 38px "Cinzel", Georgia, serif';
-  ctx.fillText(`${stats.heroName || "Cinder Witch"}`, 84, 348);
+  ctx.font = '700 36px "Cinzel", Georgia, serif';
+  ctx.fillText(`${stats.heroName || "Cinder Witch"}`, 84, 322);
 
   ctx.fillStyle = "#b4b9a6";
-  ctx.font = '500 22px "Inter", system-ui, sans-serif';
+  ctx.font = '500 20px "Inter", system-ui, sans-serif';
+  const buildTags = [...(stats.setNames || []), ...(stats.relicNames || [])].slice(0, 4).join(" · ");
   ctx.fillText(
     `${stats.worldName || "Ashen Cathedral"}  ·  World ${stats.worldNumber || 1}  ·  Wave ${stats.globalWave || 1}`,
     84,
-    386,
+    356,
   );
+  if (buildTags) {
+    ctx.fillStyle = "#d9c27e";
+    ctx.font = '600 16px "Inter", system-ui, sans-serif';
+    ctx.fillText(`BUILD: ${buildTags}`, 84, 386);
+  }
 
   // Stat blocks
   const blocks = [
@@ -156,41 +171,42 @@ export function renderShareCardCanvas(stats = {}) {
   let bx = 84;
   for (const [label, value] of blocks) {
     ctx.fillStyle = "rgba(18, 28, 23, 0.92)";
-    ctx.fillRect(bx, 430, 240, 100);
+    ctx.fillRect(bx, 424, 240, 100);
     ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(bx, 430, 240, 100);
+    ctx.strokeRect(bx, 424, 240, 100);
 
     ctx.fillStyle = "#b3a57c";
     ctx.font = '600 13px "Cinzel", Georgia, serif';
-    ctx.fillText(label, bx + 20, 464);
+    ctx.fillText(label, bx + 20, 458);
 
     ctx.fillStyle = "#f8e8b8";
     ctx.font = '700 30px "Cinzel", Georgia, serif';
-    ctx.fillText(value, bx + 20, 506);
+    ctx.fillText(value, bx + 20, 500);
     bx += 260;
   }
 
   // Right decorative sigil circle
   ctx.save();
-  ctx.translate(990, 225);
-  ctx.strokeStyle = "rgba(212, 175, 55, 0.42)";
+  ctx.translate(990, 215);
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(0, 0, 112, 0, Math.PI * 2);
   ctx.stroke();
-  ctx.strokeStyle = "rgba(203, 112, 75, 0.35)";
+  ctx.strokeStyle = accent;
+  ctx.globalAlpha = 0.45;
   ctx.beginPath();
   ctx.arc(0, 0, 88, 0, Math.PI * 2);
   ctx.stroke();
   ctx.rotate(Math.PI / 4);
-  ctx.strokeStyle = "rgba(212, 175, 55, 0.32)";
+  ctx.strokeStyle = "rgba(212, 175, 55, 0.4)";
   ctx.strokeRect(-56, -56, 112, 112);
   ctx.restore();
 
   ctx.fillStyle = "#d4af37";
-  ctx.font = '600 18px "Inter", system-ui, sans-serif';
-  ctx.fillText("games.valixis.tech/soul-ember/", 84, 572);
+  ctx.font = '700 17px "Inter", system-ui, sans-serif';
+  ctx.fillText("PLAY FREE AT GAMES.VALIXIS.TECH/SOUL-EMBER/", 84, 566);
   return canvas;
 }
 

@@ -1,13 +1,13 @@
 import './style.css';
 import {Game,BIOMES} from './game.js';
-import {HEROES,MONSTERS,branchEffect,VERSION} from './roster.js';
-import {ACTIVE_SKILLS,ARMORY,ARMORY_COSTS,MASTERY_COSTS,MASTERY_PERKS,RELICS,RELIC_SETS,RITES,ASCENSIONS,CHALLENGE_MODIFIERS,ACHIEVEMENTS,getDailyChallenge,getWeeklyChallenge} from './content.js';
+import {HEROES,MONSTERS,BOSSES,branchEffect,VERSION} from './roster.js';
+import {ACTIVE_SKILLS,ARMORY,ARMORY_COSTS,MASTERY_COSTS,MASTERY_PERKS,RELICS,RELIC_SETS,RITES,ASCENSIONS,CHALLENGE_MODIFIERS,ACHIEVEMENTS,DAILY_STREAK_BONUSES,getDailyChallenge,getWeeklyChallenge,getNextDailyResetText} from './content.js';
 import {Scene} from './scene.js';
 import {Input} from './input.js';
 import {readProgress,saveProgress,buyArmory,buyMastery,COLORBLIND_MODES,QUALITY_MODES,DEFAULT_KEYBINDS} from './progress.js';
 import {Tutorial} from './tutorial.js';
-import {getStoryBeat} from './story.js';
-import {parseChallengeParams,shareRun,downloadShareCard,copyChallengeLink} from './share.js';
+import {STORY_BEATS,getStoryBeat} from './story.js';
+import {parseChallengeParams,shareRun,downloadShareCard,copyChallengeLink,buildSocialPostText} from './share.js';
 import {metric} from './services.js';
 import {AudioSys} from '../core/AudioSynth.js';
 import {UI_ICONS,HERO_ICONS,ARMORY_ICONS,CARD_ICONS,cardIconFor,medalIcon,rankPips,formatStatDeltas} from './icons.js';
@@ -40,8 +40,20 @@ function on(id,fn){$(id)?.addEventListener('click',fn);}
 function modal(title,html){lastFocus=document.activeElement;$('modal-title').textContent=title;$('modal-body').innerHTML=html;$('modal').hidden=false;const card=$('modal').querySelector('.modal-card');if(card)card.scrollTop=0;$('modal-body').querySelector('button:not(:disabled)')?.focus({preventScroll:true});}
 function close(){$('modal').hidden=true;lastFocus?.focus?.();}
 function initials(name){return name.split(' ').map(word=>word[0]).join('');}
+function canAffordAnyUpgrade(){
+ const mRank=progress.mastery?.[hero]||0;
+ if(mRank<MASTERY_COSTS.length&&progress.gold>=MASTERY_COSTS[mRank])return true;
+ return Object.entries(ARMORY).some(([id,item])=>{const r=progress.armory?.[id]||0;return r<item.max&&progress.gold>=ARMORY_COSTS[r];});
+}
 function updateMenu(){
  $('banked-gold').textContent=`${progress.gold.toLocaleString()} gold`;
+ const aDot=$('armory-dot');if(aDot)aDot.hidden=!canAffordAnyUpgrade();
+ const dBtn=$('daily-launch'),dLbl=$('daily-launch-label'),dTag=$('daily-launch-tag');
+ if(dBtn){
+  const dy=getDailyChallenge(),done=!!progress.dailyClaimed?.[dy.id];
+  if(dLbl)dLbl.textContent=`Daily: ${HEROES[dy.hero].name} · ${dy.modifierInfo.name}`;
+  if(dTag){dTag.textContent=done?'DONE':'+200G';dTag.classList.toggle('done',done);}
+ }
  $('records').hidden=false;
  $('records').textContent=progress.bestAscension?`Chronicle · Ascension ${progress.bestAscension}`:'Chronicle & daily challenge';
  const cb=$('challenge-banner');
@@ -60,10 +72,11 @@ function applyAccessibility(){
  document.body.dataset.colorblind=progress.colorblind||'none';
  document.body.classList.toggle('high-contrast',!!progress.highContrast);
  document.body.classList.toggle('reduced-motion',!!progress.reduced);
+ document.body.classList.toggle('clean-hud',!!progress.cleanHud);
  input?.setKeybinds?.(progress.keybinds);input?.setMouseAim?.(progress.mouseAim);scene?.setQuality?.(progress.quality||'auto');if(game)game.highVisuals=(progress.quality==='high');
  syncMuteIcons();
 }
-function select(id){hero=id;progress.selected=id;const h=HEROES[id];$('selected-name').textContent=h.name;document.documentElement.style.setProperty('--selected-hero',h.color);save();updateMenu();}
+function select(id){hero=id;progress.selected=id;const h=HEROES[id];$('selected-name').textContent=h.name;const ico=$('selected-hero-ico');if(ico)ico.innerHTML=HERO_ICONS[id]||UI_ICONS.heroes;document.documentElement.style.setProperty('--selected-hero',h.color);save();updateMenu();}
 select(hero);applyAccessibility();
 on('menu-mute',toggleMute);
 try{scene=new Scene($('world'));scene.setQuality?.(progress.quality||'auto');const hudEl=$('hud');dmgPool=hudEl?new DamageTextPool(hudEl):null;}catch(e){$('start').disabled=true;toast('WebGL is unavailable. Enable hardware acceleration.',true);console.error(e);}
@@ -80,7 +93,7 @@ on('heroes',heroes);
 function armory(){const mastery=progress.mastery[hero]||0,perk=MASTERY_PERKS[hero]||{name:'Awakening',desc:'Ascended oath perk.'};const masteryDesc=mastery===0?'+4% weapon damage':mastery===1?'-5% active-skill cooldown':mastery===2?'+10 starting signature charge and mastery aura':mastery===3?`Tier 4 Awakening: ${perk.name} — ${perk.desc}`:`Ascended Oath: ${perk.name} — ${perk.desc}`;modal('The Ember Armory',`<div class="armory-head"><p>Permanent upgrades for unranked descents.</p><strong>${progress.gold.toLocaleString()} GOLD</strong></div><h3>Shared forge</h3><div class="armory-grid">${Object.entries(ARMORY).map(([id,item])=>{const rank=progress.armory[id]||0,cost=ARMORY_COSTS[rank];return `<button class="armory-card" data-armory="${id}" ${rank>=item.max||progress.gold<cost?'disabled':''}><div class="card-head"><span class="card-emblem">${ARMORY_ICONS[id]||CARD_ICONS.relic}</span>${rankPips(rank,item.max)}</div><h3>${item.name}</h3><p>${formatStatDeltas(item.desc)}</p><span>${rank>=item.max?'MASTERED':`${cost} gold`}</span></button>`;}).join('')}</div><h3>${HEROES[hero].name} mastery</h3><div class="mastery-card"><div class="card-head"><span class="card-emblem">${HERO_ICONS[hero]||UI_ICONS.heroes}</span>${rankPips(mastery,MASTERY_COSTS.length)}</div><p>${formatStatDeltas(masteryDesc)}</p><button id="mastery-buy" ${mastery>=MASTERY_COSTS.length||progress.gold<MASTERY_COSTS[mastery]?'disabled':''}>${mastery>=MASTERY_COSTS.length?'Ascended Mastery Awoken':`Awaken rank ${mastery+1} · ${MASTERY_COSTS[mastery]} gold`}</button></div><button id="back">Return</button>`);document.querySelectorAll('[data-armory]').forEach(b=>b.onclick=()=>{if(buyArmory(progress,b.dataset.armory)){save();armory();}});on('mastery-buy',()=>{if(buyMastery(progress,hero)){save();armory();}});on('back',()=>{updateMenu();close();});}
 on('armory',armory);
 
-function settings(returnToPause=false){const slider=(id,label)=>`<label class="volume-setting"><span>${label}</span><input type="range" id="${id}" min="0" max="1" step=".05" value="${progress.audio[id]}"><output>${Math.round(progress.audio[id]*100)}</output></label>`;modal('Sound & accessibility',`<div class="settings-grid"><div><h3>Original procedural audio</h3><p class="muted">Music and effects are generated live in your browser. No recordings or copyrighted samples are used.</p>${slider('master','Master')}${slider('music','Music')}${slider('sfx','Combat effects')}${slider('ambience','Cathedral ambience')}<label class="setting"><input type="checkbox" id="sound" ${progress.muted?'':'checked'}> Audio enabled</label><label class="setting"><input type="checkbox" id="spatial" ${progress.spatialAudio?'checked':''}> Spatial audio</label></div><div><h3>Display & controls</h3><label class="setting"><input type="checkbox" id="motion" ${progress.reduced?'checked':''}> Reduce motion</label><label class="setting"><input type="checkbox" id="high-contrast" ${progress.highContrast?'checked':''}> High-contrast text</label><label class="setting"><input type="checkbox" id="mouse-aim" ${progress.mouseAim?'checked':''}> Mouse-cursor manual aim</label><label class="volume-setting"><span>Colorblind</span><select id="colorblind">${Object.entries(COLORBLIND_MODES).map(([k,v])=>`<option value="${k}" ${progress.colorblind===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="volume-setting"><span>Graphics</span><select id="quality">${Object.entries(QUALITY_MODES).map(([k,v])=>`<option value="${k}" ${progress.quality===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="setting"><input type="checkbox" id="dmg-num" ${progress.damageNumbers?'checked':''}> Floating damage numbers</label><label class="volume-setting"><span>Screen-shake</span><input type="range" id="shake" min="0" max="2" step=".05" value="${progress.screenShake??1}"><output>${Math.round((progress.screenShake??1)*100)}%</output></label><div class="keybinds">${[['skill0','Skill 1'],['skill1','Skill 2'],['ultimate','Signature'],['dash','Dodge'],['shop','Build']].map(([k,lbl])=>`<div class="keybind-row"><span>${lbl}</span><button class="keybind-btn" data-bind="${k}">${formatKey((progress.keybinds||DEFAULT_KEYBINDS)[k])}</button></div>`).join('')}</div><p class="muted">WASD / arrows or Gamepad: move<br>Q / E (X / Y): smart-target skills · R (B): signature<br>Space (A): dodge · F: interact shrine · B / LB: build</p><div class="row" style="margin-top:8px"><button id="fullscreen">Fullscreen</button><button id="export-save">Export save</button><button id="import-save">Import save</button></div></div></div><button id="back">Return</button>`);for(const id of ['master','music','sfx','ambience'])$(id).oninput=e=>{progress.audio[id]=Number(e.target.value);e.target.nextElementSibling.value=Math.round(progress.audio[id]*100);applyAudio();save();};$('sound').onchange=e=>{progress.muted=!e.target.checked;applyAudio();syncMuteIcons();save();};$('spatial').onchange=e=>{progress.spatialAudio=e.target.checked;save();};$('motion').onchange=e=>{progress.reduced=e.target.checked;applyAccessibility();save();};$('high-contrast').onchange=e=>{progress.highContrast=e.target.checked;applyAccessibility();save();};$('mouse-aim').onchange=e=>{progress.mouseAim=e.target.checked;applyAccessibility();save();};$('colorblind').onchange=e=>{progress.colorblind=e.target.value;applyAccessibility();save();};$('quality').onchange=e=>{progress.quality=e.target.value;applyAccessibility();save();};document.querySelectorAll('[data-bind]').forEach(btn=>btn.onclick=()=>{const actionKey=btn.dataset.bind;btn.textContent='Press key...';input.listeningForBind=true;const onKey=ev=>{ev.preventDefault();ev.stopPropagation();const key=ev.key==='Escape'?null:ev.key.toLowerCase();if(key){progress.keybinds={...DEFAULT_KEYBINDS,...(progress.keybinds||{}),[actionKey]:key};save();applyAccessibility();btn.textContent=formatKey(key);}else{btn.textContent=formatKey((progress.keybinds||DEFAULT_KEYBINDS)[actionKey]);}input.listeningForBind=false;window.removeEventListener('keydown',onKey,true);};window.addEventListener('keydown',onKey,true);});$('dmg-num').onchange=e=>{progress.damageNumbers=e.target.checked;save();};$('shake').oninput=e=>{progress.screenShake=Number(e.target.value);e.target.nextElementSibling.value=Math.round(progress.screenShake*100)+'%';save();};on('fullscreen',()=>document.documentElement.requestFullscreen?.().catch(()=>toast('Fullscreen unavailable.',true)));on('export-save',async()=>{try{const code=btoa(unescape(encodeURIComponent(JSON.stringify(progress))));await navigator.clipboard?.writeText(code);toast('Save code copied to clipboard.',true);}catch{toast('Could not export save code.',true);}});on('import-save',()=>{try{const raw=window.prompt('Paste your Soul Ember save code:');if(!raw)return;const parsed=JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));if(parsed?.version!==4)throw new Error('Invalid');Object.assign(progress,parsed);save();updateMenu();applyAccessibility();toast('Save imported successfully.',true);settings(returnToPause);}catch{toast('Invalid save code.',true);}});on('back',()=>{if(returnToPause&&game?.state==='paused'){game.state='playing';pause();}else close();});}
+function settings(returnToPause=false){const slider=(id,label)=>`<label class="volume-setting"><span>${label}</span><input type="range" id="${id}" min="0" max="1" step=".05" value="${progress.audio[id]}"><output>${Math.round(progress.audio[id]*100)}</output></label>`;modal('Sound & accessibility',`<div class="settings-grid"><div><h3>Original procedural audio</h3><p class="muted">Music and effects are generated live in your browser. No recordings or copyrighted samples are used.</p>${slider('master','Master')}${slider('music','Music')}${slider('sfx','Combat effects')}${slider('ambience','Cathedral ambience')}<label class="setting"><input type="checkbox" id="sound" ${progress.muted?'':'checked'}> Audio enabled</label><label class="setting"><input type="checkbox" id="spatial" ${progress.spatialAudio?'checked':''}> Spatial audio</label></div><div><h3>Display & controls</h3><label class="setting"><input type="checkbox" id="motion" ${progress.reduced?'checked':''}> Reduce motion</label><label class="setting"><input type="checkbox" id="high-contrast" ${progress.highContrast?'checked':''}> High-contrast text</label><label class="setting"><input type="checkbox" id="clean-hud" ${progress.cleanHud?'checked':''}> Clean-Clip HUD (hide extra hints)</label><label class="setting"><input type="checkbox" id="mouse-aim" ${progress.mouseAim?'checked':''}> Mouse-cursor manual aim</label><label class="volume-setting"><span>Colorblind</span><select id="colorblind">${Object.entries(COLORBLIND_MODES).map(([k,v])=>`<option value="${k}" ${progress.colorblind===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="volume-setting"><span>Graphics</span><select id="quality">${Object.entries(QUALITY_MODES).map(([k,v])=>`<option value="${k}" ${progress.quality===k?'selected':''}>${v}</option>`).join('')}</select></label><label class="setting"><input type="checkbox" id="dmg-num" ${progress.damageNumbers?'checked':''}> Floating damage numbers</label><label class="volume-setting"><span>Screen-shake</span><input type="range" id="shake" min="0" max="2" step=".05" value="${progress.screenShake??1}"><output>${Math.round((progress.screenShake??1)*100)}%</output></label><div class="keybinds">${[['skill0','Skill 1'],['skill1','Skill 2'],['ultimate','Signature'],['dash','Dodge'],['shop','Build']].map(([k,lbl])=>`<div class="keybind-row"><span>${lbl}</span><button class="keybind-btn" data-bind="${k}">${formatKey((progress.keybinds||DEFAULT_KEYBINDS)[k])}</button></div>`).join('')}</div><p class="muted">WASD / arrows or Gamepad: move<br>Q / E (X / Y): smart-target skills · R (B): signature<br>Space (A): dodge · F: interact shrine · B / LB: build</p><div class="row" style="margin-top:8px"><button id="fullscreen">Fullscreen</button><button id="export-save">Export save</button><button id="import-save">Import save</button></div></div></div><button id="back">Return</button>`);for(const id of ['master','music','sfx','ambience'])$(id).oninput=e=>{progress.audio[id]=Number(e.target.value);e.target.nextElementSibling.value=Math.round(progress.audio[id]*100);applyAudio();save();};$('sound').onchange=e=>{progress.muted=!e.target.checked;applyAudio();syncMuteIcons();save();};$('spatial').onchange=e=>{progress.spatialAudio=e.target.checked;save();};$('motion').onchange=e=>{progress.reduced=e.target.checked;applyAccessibility();save();};$('high-contrast').onchange=e=>{progress.highContrast=e.target.checked;applyAccessibility();save();};$('clean-hud').onchange=e=>{progress.cleanHud=e.target.checked;applyAccessibility();save();};$('mouse-aim').onchange=e=>{progress.mouseAim=e.target.checked;applyAccessibility();save();};$('colorblind').onchange=e=>{progress.colorblind=e.target.value;applyAccessibility();save();};$('quality').onchange=e=>{progress.quality=e.target.value;applyAccessibility();save();};document.querySelectorAll('[data-bind]').forEach(btn=>btn.onclick=()=>{const actionKey=btn.dataset.bind;btn.textContent='Press key...';input.listeningForBind=true;const onKey=ev=>{ev.preventDefault();ev.stopPropagation();const key=ev.key==='Escape'?null:ev.key.toLowerCase();if(key){progress.keybinds={...DEFAULT_KEYBINDS,...(progress.keybinds||{}),[actionKey]:key};save();applyAccessibility();btn.textContent=formatKey(key);}else{btn.textContent=formatKey((progress.keybinds||DEFAULT_KEYBINDS)[actionKey]);}input.listeningForBind=false;window.removeEventListener('keydown',onKey,true);};window.addEventListener('keydown',onKey,true);});$('dmg-num').onchange=e=>{progress.damageNumbers=e.target.checked;save();};$('shake').oninput=e=>{progress.screenShake=Number(e.target.value);e.target.nextElementSibling.value=Math.round(progress.screenShake*100)+'%';save();};on('fullscreen',()=>document.documentElement.requestFullscreen?.().catch(()=>toast('Fullscreen unavailable.',true)));on('export-save',async()=>{try{const code=btoa(unescape(encodeURIComponent(JSON.stringify(progress))));await navigator.clipboard?.writeText(code);toast('Save code copied to clipboard.',true);}catch{toast('Could not export save code.',true);}});on('import-save',()=>{try{const raw=window.prompt('Paste your Soul Ember save code:');if(!raw)return;const parsed=JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));if(parsed?.version!==4)throw new Error('Invalid');Object.assign(progress,parsed);save();updateMenu();applyAccessibility();toast('Save imported successfully.',true);settings(returnToPause);}catch{toast('Invalid save code.',true);}});on('back',()=>{if(returnToPause&&game?.state==='paused'){game.state='playing';pause();}else close();});}
 on('settings',()=>settings());
 
 async function start(kind='solo',customMod=null,forceTutorial=false){
@@ -100,16 +113,17 @@ async function start(kind='solo',customMod=null,forceTutorial=false){
   game=new Game({hero:challenge?.hero||hero,seed,ranked:!!challenge,modifier:challenge?.modifier,meta:progress});
   game.highVisuals=(progress.quality==='high');
   tutorial.reset(forceTutorial||(!progress.tutorialDone&&kind==='solo'&&!activeChallenge));
-  settled=false;reviveAdUsed=false;close();$('menu').hidden=true;$('hud').hidden=false;hud();document.body.classList.add('playing');applyAudio();AudioSys.setScene('exploration');whisper(getStoryBeat(game.biome)?.intro);metric('run_start');window.ValixisSDK?.gameplayStart?.();
+  settled=false;reviveAdUsed=false;close();$('menu').hidden=true;$('hud').hidden=false;hud();document.body.classList.add('playing');document.body.classList.remove('low-hp');applyAudio();AudioSys.setScene('exploration');whisper(getStoryBeat(game.biome)?.intro);if(activeChallenge){const tGoal=activeChallenge.targetScore>0?`Beat ${activeChallenge.targetScore.toLocaleString()} pts`:activeChallenge.targetWave>1?`Beat Wave ${activeChallenge.targetWave}`:`Seed #${activeChallenge.seed}`;toast(`Challenge active: ${tGoal} · ${HEROES[game.hero].name}`,true);}metric('run_start');window.ValixisSDK?.gameplayStart?.();
  }catch(e){toast(e.message,true);}finally{$('start').disabled=false;}
 }
 on('start',()=>{try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}start(activeChallenge?'link':'solo');});
+on('daily-launch',()=>{try{screen.orientation?.lock?.('landscape').catch(()=>{});}catch{}start('daily_local');});
 on('tutorial-btn',()=>start('solo',null,true));
 
 function runStats(){
- if(!game)return{hero,heroName:HEROES[hero]?.name||'Cinder Witch',seed:1,modifier:'balanced',worldNumber:1,worldName:'Ashen Cathedral',globalWave:1,kills:0,bossKills:0,score:0,victory:false};
- const wh=game.getWaveHud();
- return{hero:game.hero,heroName:HEROES[game.hero]?.name||'Cinder Witch',seed:game.seed||1,modifier:game.modifier||'balanced',worldNumber:wh.worldNumber,worldName:wh.worldName,globalWave:wh.globalWave,kills:game.kills,bossKills:game.bossKills,score:game.score(),victory:game.state==='victory'};
+ if(!game)return{hero,heroName:HEROES[hero]?.name||'Cinder Witch',heroColor:HEROES[hero]?.color||'#d4af37',seed:1,modifier:'balanced',worldNumber:1,worldName:'Ashen Cathedral',globalWave:1,kills:0,bossKills:0,score:0,victory:false,relicNames:[],setNames:[],forgeTiers:{weapon:0,armor:0,arcane:0}};
+ const wh=game.getWaveHud(),relicNames=Object.keys(game.player?.relics||{}).map(id=>RELICS[id]?.name).filter(Boolean),setNames=Object.values(RELIC_SETS).filter(s=>s.relics.every(r=>game.player?.relics?.[r])).map(s=>s.name);
+ return{hero:game.hero,heroName:HEROES[game.hero]?.name||'Cinder Witch',heroColor:HEROES[game.hero]?.color||'#d4af37',seed:game.seed||1,modifier:game.modifier||'balanced',worldNumber:wh.worldNumber,worldName:wh.worldName,globalWave:wh.globalWave,kills:game.kills,bossKills:game.bossKills,score:game.score(),victory:game.state==='victory',relicNames,setNames,forgeTiers:game.forgeTiers||{weapon:0,armor:0,arcane:0}};
 }
 
 function recordDiscovery(kind,id){
@@ -147,8 +161,12 @@ function settle(){
    progress.dailyClaimed={...(progress.dailyClaimed||{}),[id]:true};
    progress.dailyStreak=progress.lastDailyId===prevUtcDay(id)?(progress.dailyStreak||0)+1:1;
    progress.lastDailyId=id;
-   progress.gold+=bonus;
-   toast(`Daily reward: +${bonus} Camp Gold (Streak ${progress.dailyStreak})`,true);
+   const stMilestone=DAILY_STREAK_BONUSES[progress.dailyStreak]||0;
+   const stKey=`${id}:d${progress.dailyStreak}`;
+   const extra=stMilestone&&!progress.streakBonusClaimed?.[stKey]?stMilestone:0;
+   if(extra)progress.streakBonusClaimed={...(progress.streakBonusClaimed||{}),[stKey]:true};
+   progress.gold+=bonus+extra;
+   toast(`Daily reward: +${bonus} Camp Gold (Streak ${progress.dailyStreak}${extra?` · +${extra}g milestone`:''})`,true);
   }
  }else if(activeModeKey?.startsWith('weekly:')){
   const id=activeModeKey.slice(7);
@@ -161,13 +179,14 @@ function settle(){
   }
  }
  progress.bestAscension=Math.max(progress.bestAscension||0,game.ascension||0);
+ if(!game.ranked&&finalScore>(progress.bestScores?.[game.hero]||0))progress.bestScores={...(progress.bestScores||{}),[game.hero]:finalScore};
  progress.gold+=game.gold;progress.totalKills+=game.kills;progress.bossKills+=game.bossKills;
  checkAchievements();
  progress.records.push({version:VERSION,hero:game.hero,duration:Math.floor(game.time),kills:game.kills,gold:game.earned,score:finalScore,wave:game.globalWave,world:(game.worldIndex||0)+1,seed:game.seed,victory:game.state==='victory',ascension:game.ascension||0});
  progress.records.sort((a,b)=>b.score-a.score);progress.records=progress.records.slice(0,10);save();
  try{window.ValixisTelemetry?.gameOver?.('soul-ember',GAME_TITLE,{hero:game.hero,world:(game.worldIndex||0)+1,wave:game.globalWave,kills:game.kills,score:finalScore});}catch{}
 }
-function menu(){window.ValixisSDK?.gameplayStop?.();settle();game=null;close();$('menu').hidden=false;$('hud').hidden=true;document.body.classList.remove('playing');updateMenu();if(AudioSys.ctx)AudioSys.setScene('menu');}
+function menu(){window.ValixisSDK?.gameplayStop?.();settle();game=null;close();$('menu').hidden=false;$('hud').hidden=true;document.body.classList.remove('playing','low-hp');updateMenu();if(AudioSys.ctx)AudioSys.setScene('menu');}
 function resume(){close();game.state='playing';AudioSys.setScene(game.enemies.some(e=>e.boss)?'boss':'exploration');window.ValixisSDK?.gameplayStart?.();}
 function confirmQuit(){modal('Abandon this expedition?',`<p>Your recovered run gold will be banked, but this descent will end.</p><div class="row"><button id="cancel" class="primary">Continue fighting</button><button id="confirm-quit" class="danger">Abandon expedition</button></div>`);on('cancel',()=>{game.state='playing';pause();});on('confirm-quit',menu);}
 function pause(){if(!game||game.state!=='playing')return;game.state='paused';window.ValixisSDK?.gameplayStop?.();AudioSys.setScene('menu');const p=game.player,modifier=ASCENSIONS[game.ascensionModifier];modal('Expedition paused',`<div class="pause-layout"><div class="pause-hero"><small>${BIOMES[game.biome].name}${game.ascension?` · ASCENSION ${game.ascension}`:''}</small><h3>${HEROES[game.hero].name}</h3><p>${modifier?`${modifier.name} — ${modifier.desc}`:(p.ascendedWeapon?p.weaponName:HEROES[game.hero].weapon)}</p><div class="pause-stats"><strong>${formatTime(game.time)}<span>TIME</span></strong><strong>${game.kills}<span>SLAIN</span></strong><strong>${Math.ceil(p.hp)} / ${p.maxHp}<span>VITALITY</span></strong><strong>${game.gold}<span>GOLD</span></strong></div></div><div class="pause-actions"><button id="resume" class="primary">Resume expedition <span>ESC</span></button><button id="build">Inspect build</button><button id="pause-settings">Sound & accessibility</button><button id="quit" class="danger">Return to camp</button></div></div>`);on('resume',resume);on('build',build);on('pause-settings',()=>settings(true));on('quit',confirmQuit);}
@@ -201,17 +220,29 @@ function bindShareButtons(stats){
   else if(res.method==='native')toast('Shared & run poster downloaded.',true);
   else toast('Run poster PNG downloaded.',true);
  });
+ on('share-post',async()=>{
+  telemetryMilestone('share_click','social_post');
+  const post=buildSocialPostText(stats);
+  try{await navigator.clipboard?.writeText(post);toast('LinkedIn / social challenge post copied!',true);}
+  catch{toast('Post ready — copy challenge link instead.',true);}
+ });
  on('copy-seed',async()=>{
   telemetryMilestone('share_click','challenge_link');
   const res=await copyChallengeLink(stats);
   toast(res.ok?`Challenge link copied (Seed #${stats.seed})`:`Seed #${stats.seed}`,true);
  });
 }
+function buildSummaryStrip(stats){
+ const rTags=(stats.relicNames||[]).map(n=>`<span class="build-chip">${n}</span>`).join('');
+ const sTags=(stats.setNames||[]).map(n=>`<span class="build-chip set">${n}</span>`).join('');
+ const f=stats.forgeTiers||{weapon:0,armor:0,arcane:0};
+ return `<div class="build-summary"><span class="build-crest">${HERO_ICONS[stats.hero]||UI_ICONS.heroes}</span><span class="build-chip">W${f.weapon||0} · A${f.armor||0} · Ar${f.arcane||0}</span>${sTags}${rTags||'<span class="build-chip muted">No relics bound</span>'}</div>`;
+}
 function convergence(){
  const stats=runStats(),isW3=game.biome===2,isW4=game.biome===3,isW8=game.biome===7;
  const heading=isW8?'The Eight Worlds Yield':isW4?'Malakor, The Eclipse Sovereign has fallen':game.cycle?'The cycle is broken again':'The three guardians have fallen';
  const sub=isW8?`Bank this victory now or plunge into Endless Rift Tier ${game.cycle+1} with escalating waves.`:isW4?'Claim victory now, or forge ahead into World 5: Sunscorched Necropolis and beyond.':'Bank this victory now, or continue to The Void Citadel and the outer worlds.';
- modal(heading,`<p>${sub}</p><div class="statline"><strong>${formatTime(game.time)}<small>SURVIVED</small></strong><strong>${game.kills}<small>SLAIN</small></strong><strong>${game.globalWave}<small>WAVE</small></strong></div><div class="row">${isW3?'<button id="enter-void" class="primary">World 4: Void Citadel</button>':''}${isW4?'<button id="next-world" class="primary">World 5: Necropolis</button>':''}${isW8?`<button id="next-world" class="primary">Endless Rift Tier ${game.cycle+1}</button>`:''}<button id="claim">Claim victory &amp; bank</button><button id="endless">Ascension ${game.cycle+1}</button></div><div class="share-actions"><button id="share-run">Share Score &amp; Card</button><button id="copy-seed">Copy Challenge Link</button></div>`);
+ modal(heading,`<p>${sub}</p><div class="statline"><strong>${formatTime(game.time)}<small>SURVIVED</small></strong><strong>${game.kills}<small>SLAIN</small></strong><strong>${game.globalWave}<small>WAVE</small></strong></div>${buildSummaryStrip(stats)}<div class="row">${isW3?'<button id="enter-void" class="primary">World 4: Void Citadel</button>':''}${isW4?'<button id="next-world" class="primary">World 5: Necropolis</button>':''}${isW8?`<button id="next-world" class="primary">Endless Rift Tier ${game.cycle+1}</button>`:''}<button id="claim">Claim victory &amp; bank</button><button id="endless">Ascension ${game.cycle+1}</button></div><div class="share-actions"><button id="share-run">Share Score &amp; Card</button><button id="share-post">Copy Post</button><button id="copy-seed">Copy Challenge Link</button></div>`);
  on('claim',()=>game.claimVictory());on('enter-void',()=>{close();game.enterVoidCitadel();});on('next-world',()=>{close();game.continueNextWorld();});on('endless',()=>{close();game.continueEndless();});
  bindShareButtons(stats);
 }
@@ -223,7 +254,7 @@ function finish(victory){
  const reviveBtn=canRevive?'<button id="revive-ad" class="primary" style="background:linear-gradient(90deg,#fbbf24,#f59e0b);color:#1a0f00;">Watch Ad &middot; Revive</button>':'';
  const victoryCopy=game.ascension?`The ember returned from Rift Ascension ${game.ascension}. Your record is sealed.`:game.biome===7?'All eight worlds yield to your ember. Vespera, The Star-Eater has fallen.':game.biome===3?'Malakor, The Eclipse Sovereign has fallen. The Void Citadel is silent.':`The guardians fell across ${stats.worldNumber} fallen worlds. Your legend is sealed.`;
  const goldBox=`<div class="death-gold-box" style="background:rgba(212,175,55,0.12);border:1px solid #d4af37;border-radius:4px;padding:12px;margin:12px 0;text-align:center;"><strong style="color:#ffd700;font-size:15px;font-family:'Cinzel',serif;display:block;">+${game.gold} GOLD BANKED FOR UPGRADES</strong><p style="margin:4px 0 0;font-size:11px;color:#d5d3ba;">Camp Treasury: <strong>${progress.gold.toLocaleString()} gold</strong> · Seed #${stats.seed}</p></div>`;
- modal(victory?'The last light endures':'The Ember Diminishes',`<p>${victory?victoryCopy:'The horde overwhelmed your vessel. Your recovered gold is safe in camp.'}</p><div class="statline"><strong>${formatTime(game.time)}<small>SURVIVED</small></strong><strong>${game.kills}<small>SLAIN</small></strong><strong>${stats.score.toLocaleString()}<small>SCORE</small></strong></div>${goldBox}<div class="row">${reviveBtn}<button id="to-armory" class="primary">Upgrade in Armory</button><button id="again" ${victory?'class="primary"':''}>Descend again</button><button id="return">Camp menu</button></div><div class="share-actions"><button id="share-run">Share Score &amp; Card</button><button id="copy-seed">Copy Challenge Link</button></div>`);
+ modal(victory?'The last light endures':'The Ember Diminishes',`<p>${victory?victoryCopy:'The horde overwhelmed your vessel. Your recovered gold is safe in camp.'}</p><div class="statline"><strong>${formatTime(game.time)}<small>SURVIVED</small></strong><strong>${game.kills}<small>SLAIN</small></strong><strong>${stats.score.toLocaleString()}<small>SCORE</small></strong></div>${buildSummaryStrip(stats)}${goldBox}<div class="row">${reviveBtn}<button id="to-armory" class="primary">Upgrade in Armory</button><button id="again" ${victory?'class="primary"':''}>Descend again</button><button id="return">Camp menu</button></div><div class="share-actions"><button id="share-run">Share Score &amp; Card</button><button id="share-post">Copy Post</button><button id="copy-seed">Copy Challenge Link</button></div>`);
  on('revive-ad',async()=>{if(reviveAdUsed||!window.ValixisSDK)return;const res=await window.ValixisSDK.requestRewardedAd();if(res?.rewarded&&game){reviveAdUsed=true;settled=false;game.state='playing';game.player.hp=Math.max(1,Math.round(game.player.maxHp*0.65));game.player.invuln=2.5;close();AudioSys.setScene(game.enemies.some(e=>e.boss)?'boss':'exploration');window.ValixisSDK.gameplayStart();toast('Ember rekindled!',true);}});
  on('to-armory',()=>{close();armory();});on('again',async()=>{if(window.ValixisSDK?.isPortal?.())await window.ValixisSDK.requestMidgameAd();start(activeChallenge?'link':'solo');});on('return',menu);
  bindShareButtons(stats);
@@ -249,12 +280,20 @@ function records(kind='local'){
   const grid=document.createElement('div');grid.className='medal-grid';
   ACHIEVEMENTS.forEach((a,idx)=>{const done=(progress.achievements||[]).includes(a.id);grid.insertAdjacentHTML('beforeend',`<div class="medal-tile ${done?'complete':''}"><span class="medal-emblem">${medalIcon(idx,done)}</span><div><strong>${a.name}</strong><small>${a.desc}</small></div><em class="medal-gold">${done?'SEALED':`+${a.rewardGold}g`}</em></div>`);});
   target.appendChild(grid);
+  const comp=document.createElement('div');comp.className='codex-compendium';
+  const gRow=BOSSES.map(id=>{const seen=d.bosses.includes(id);return `<span class="codex-tag ${seen?'seen':''}">${seen?MONSTERS[id]?.name||id:'??? Guardian'}</span>`;}).join('');
+  const rRow=Object.keys(RELICS).map(id=>{const seen=d.relics.includes(id);return `<span class="codex-tag ${seen?'seen':''}">${seen?RELICS[id].name:'Unknown Relic'}</span>`;}).join('');
+  const sRow=Object.values(RELIC_SETS).map(s=>{const seen=d.sets.includes(s.id);return `<span class="codex-tag set ${seen?'seen':''}">${seen?s.name:'Locked Synergy'}</span>`;}).join('');
+  comp.innerHTML=`<div class="codex-group"><small>GUARDIANS (${d.bosses.length}/${BOSSES.length})</small><div class="codex-tags">${gRow}</div></div><div class="codex-group"><small>RELICS &amp; SYNERGIES (${d.relics.length}/${Object.keys(RELICS).length} · ${d.sets.length}/${Object.keys(RELIC_SETS).length})</small><div class="codex-tags">${sRow}${rRow}</div></div>`;
+  target.appendChild(comp);
  }else if(kind==='daily'){
-  const dy=getDailyChallenge(),best=progress.dailyBest?.[dy.id]||0;
-  status.textContent='Same hero, seed, and modifier for every player today. Armory bonuses disabled.';
+  const dy=getDailyChallenge(),best=progress.dailyBest?.[dy.id]||0,streak=progress.dailyStreak||0,doneToday=!!progress.dailyClaimed?.[dy.id];
+  status.textContent=`Same hero, seed, and modifier for every player today · Resets in ${getNextDailyResetText()} (UTC).`;
   const box=document.createElement('div');box.className='chronicle';
-  box.innerHTML=`<p class="complete">DAILY ${dy.id} · ${HEROES[dy.hero].name} · ${dy.modifierInfo.name}${best?` · Best: ${best.toLocaleString()} pts`:''}</p>`;
+  box.innerHTML=`<p class="complete">DAILY ${dy.id} · ${HEROES[dy.hero].name} · ${dy.modifierInfo.name}${doneToday?' · CLAIMED':' · +200g'}${best?` · Best: ${best.toLocaleString()} pts`:''}</p>`;
   target.appendChild(box);
+  const pips=Array.from({length:7},(_,i)=>{const day=i+1,lit=streak>=day,bonus=DAILY_STREAK_BONUSES[day];return `<span class="streak-pip ${lit?'lit':''} ${bonus?'milestone':''}">D${day}${bonus?` +${bonus}g`:''}</span>`;}).join('');
+  target.insertAdjacentHTML('beforeend',`<div class="streak-bar" aria-label="7-Day Daily Streak">${pips}</div>`);
   const row=document.createElement('div');row.className='row';
   const btn=document.createElement('button');btn.className='primary';btn.textContent=`Play Daily: ${dy.modifierInfo.name}`;btn.onclick=()=>start('daily_local');row.appendChild(btn);
   const copy=document.createElement('button');copy.textContent='Copy Daily Link';copy.onclick=async()=>{const r=await copyChallengeLink({hero:dy.hero,seed:dy.seed,modifier:dy.modifier});toast(r.ok?'Daily challenge link copied.':'Link ready.',true);};row.appendChild(copy);
@@ -390,13 +429,20 @@ function hud(){
  }
  const rPill=$('rival-pill');
  if(rPill){
+  const pbScore=!activeChallenge?(progress.bestScores?.[game.hero]||0):0;
   if(activeChallenge&&(activeChallenge.targetScore>0||activeChallenge.targetWave>1)){
    const curScore=game.score(),beaten=(activeChallenge.targetScore>0?curScore>activeChallenge.targetScore:game.globalWave>activeChallenge.targetWave);
    rPill.hidden=false;rPill.classList.toggle('beaten',beaten);
    const txt=beaten?'RIVAL SURPASSED':(activeChallenge.targetScore>0?`BEAT ${activeChallenge.targetScore.toLocaleString()}`:`BEAT W${activeChallenge.targetWave}`);
    if(rPill.textContent!==txt)rPill.textContent=txt;
+  }else if(pbScore>0){
+   const curScore=game.score(),beaten=curScore>pbScore;
+   rPill.hidden=false;rPill.classList.toggle('beaten',beaten);
+   const txt=beaten?'NEW BEST':`PB ${pbScore.toLocaleString()}`;
+   if(rPill.textContent!==txt)rPill.textContent=txt;
   }else rPill.hidden=true;
  }
+ document.body.classList.toggle('low-hp',game.state==='playing'&&(p.hp/Math.max(1,p.maxHp))<=0.25);
  const sStrip=$('synergy-strip');
  if(sStrip){
   const owned=p.relics||{},pips=[];
@@ -433,7 +479,7 @@ function hud(){
 }
 let last=performance.now(),acc=0,hudClock=0,audioScene='menu';
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&game?.state==='playing')pause();});
-function frame(now){try{const dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;while(acc>=1/60){game?.update(1/60,input.vector());if(input?.aimVector&&game?.player){game.player.dx=input.aimVector.x;game.player.dz=input.aimVector.z;}const tutEv=tutorial.update(game);if(tutEv?.event==='complete'){if(!progress.tutorialDone){progress.tutorialDone=true;progress.gold+=tutEv.reward;save();toast(`Tutorial complete: +${tutEv.reward} Camp Gold`,true);}else toast('Tutorial complete.',true);}acc-=1/60;}if(game){for(const e of game.events.splice(0)){if(e.type==='level'){level();AudioSys.play('level');}if(e.type==='altarPact'){AudioSys.play('altarPact',e);toast(e.choice==='fury'?'Blood of Fury: +35% Crit':e.choice==='summon'?'Spectral Companion awakened':'Flesh for Cinders: +60 Gold',true);}if(e.type==='trialStart'){AudioSys.play('trialStart',e);toast('Treasure Vault: survive 25s for the Relic Chest.',true);}if(e.type==='trialComplete'){AudioSys.play('trialComplete',e);toast('Vault cleared: Golden Relic Chest unlocked.',true);}if(e.type==='campfireRest'){AudioSys.play('campfireRest',e);toast(e.choice==='mend'?'Sacred Embers: +35 Vitality':'Sacred Embers: +10% Damage',true);}
+function frame(now){try{const dt=Math.min(.05,(now-last)/1000);last=now;acc+=dt;while(acc>=1/60){game?.update(1/60,input.vector());if(input?.aimVector&&game?.player){game.player.dx=input.aimVector.x;game.player.dz=input.aimVector.z;}const tutEv=tutorial.update(game);if(tutEv?.event==='complete'){if(!progress.tutorialDone){progress.tutorialDone=true;progress.gold+=tutEv.reward;save();toast(`Tutorial complete: +${tutEv.reward} Camp Gold`,true);}else toast('Tutorial complete.',true);}acc-=1/60;}if(game){for(const e of game.events.splice(0)){if(e.type==='level'){game.effect(game.player.x,game.player.z,0xfacc15,3.8,'shockwave',.55);level();AudioSys.play('level');}if(e.type==='altarPact'){AudioSys.play('altarPact',e);toast(e.choice==='fury'?'Blood of Fury: +35% Crit':e.choice==='summon'?'Spectral Companion awakened':'Flesh for Cinders: +60 Gold',true);}if(e.type==='trialStart'){AudioSys.play('trialStart',e);toast('Treasure Vault: survive 25s for the Relic Chest.',true);}if(e.type==='trialComplete'){AudioSys.play('trialComplete',e);toast('Vault cleared: Golden Relic Chest unlocked.',true);}if(e.type==='campfireRest'){AudioSys.play('campfireRest',e);toast(e.choice==='mend'?'Sacred Embers: +35 Vitality':'Sacred Embers: +10% Damage',true);}
 if(e.type==='reaction'){AudioSys.play('reaction',e);const labels={combustion:'COMBUSTION: Concussive Blast',superconductor:'SUPERCONDUCTOR: Cryo-Electric Shatter',sanctifiedAegis:'SANCTIFIED AEGIS: Solar Shockwave'};const nowMs=performance.now();if(labels[e.kind]&&nowMs-(window.__lastReactToast||0)>12000){window.__lastReactToast=nowMs;toast(labels[e.kind]);}}
 if(e.type==='lightningFlash'){AudioSys.play('lightningFlash',e);document.body.classList.add('crit-flash');setTimeout(()=>document.body.classList.remove('crit-flash'),100);}
 if(e.type==='reaperSoul')AudioSys.play('reaperSoul',e);
@@ -477,7 +523,7 @@ if(e.type==='merchant')merchant();
 if(e.type==='convergence')convergence();
 if(e.type==='ascension')toast(`Ascension ${e.level}: ${e.name}. ${ASCENSIONS[e.modifier].desc}`,true);
 if(e.type==='end'){AudioSys.play(e.victory?'victory':'defeat');finish(e.victory);}
-if(e.type==='boss'){toast(`${e.name} awakens. Watch the windup.`,true);AudioSys.play('bossAwaken',{name:e.name});}
+if(e.type==='boss'){toast(`${e.name} awakens. Watch the windup.`,true);AudioSys.play('bossAwaken',{name:e.name});const be=$('boss-entrance');if(be){const sb=STORY_BEATS[game.biome]?.preBoss;be.innerHTML=`<small>${sb?.eyebrow||'GUARDIAN AWAKENS'}</small><strong>${e.name}</strong>`;be.hidden=false;clearTimeout(window.__bossIntroTimer);window.__bossIntroTimer=setTimeout(()=>{be.hidden=true;},2400);}}
 if(e.type==='bossPhase'){toast(`${e.name} enters phase ${e.phase}.`,true);AudioSys.play('bossPhase',e);const bossEl=$('boss');if(bossEl){bossEl.classList.remove('boss-phase-flare');void bossEl.offsetWidth;bossEl.classList.add('boss-phase-flare');setTimeout(()=>bossEl?.classList.remove('boss-phase-flare'),700);}}
 if(e.type==='bossSpecial')toast(`${e.name}: ${e.title}`,true);
 if(e.type==='region')toast(e.name,true);
