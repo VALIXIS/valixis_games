@@ -47,19 +47,21 @@ export class Input {
       if (this.listeningForBind || e.target.closest("input,select,textarea")) return;
       this.isGamepad = false;
       this.keys.add(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      const kb = this.keybinds;
+      const modalOpen = !!document.querySelector('#modal:not([hidden])');
       if (
-        [" ", "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)
+        [" ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) ||
+        (e.key === "Tab" && !modalOpen)
       )
         e.preventDefault();
       if (e.repeat) return;
-      const k = e.key.toLowerCase();
-      const kb = this.keybinds;
       if (k === kb.dash) action("dash");
       if (k === kb.skill0) action("skill", 0);
       if (k === kb.skill1) action("skill", 1);
       if (k === kb.ultimate) action("ultimate");
       if (k === "p" || k === "escape") action("pause");
-      if (k === kb.shop || k === "tab") action("shop");
+      if (k === kb.shop || (k === "tab" && !modalOpen)) action("shop");
       if (k === "f") action("interact");
       if (["1", "2", "3", "4"].includes(k)) action("choice", Number(k) - 1);
     });
@@ -255,28 +257,30 @@ export class Input {
       return isDown && !wasDown;
     };
 
-    // Button 0 (A / Cross): Dodge
+    // Button 0 (A / Cross): Dodge / Choice 1 / Continue Story
     if (pressed(0)) {
       this.isGamepad = true;
       this.action("dash");
       this.action("choice", 0);
+      this.action("storyContinue");
     }
-    // Button 2 (X / Square): Skill Q (slot 0)
+    // Button 2 (X / Square): Skill Q (slot 0) / Choice 2
     if (pressed(2)) {
       this.isGamepad = true;
       this.action("skill", 0);
       this.action("choice", 1);
     }
-    // Button 3 (Y / Triangle): Skill E (slot 1)
+    // Button 3 (Y / Triangle): Skill E (slot 1) / Choice 3
     if (pressed(3)) {
       this.isGamepad = true;
       this.action("skill", 1);
       this.action("choice", 2);
     }
-    // Button 1 (B / Circle): Signature Ultimate
+    // Button 1 (B / Circle): Signature Ultimate / Choice 4 (Boss Forge)
     if (pressed(1)) {
       this.isGamepad = true;
       this.action("ultimate");
+      this.action("choice", 3);
     }
     // Button 4 (LB / L1) or Button 8 (Select/Back): Build & Reliquary Shop
     if (pressed(4) || pressed(8)) {

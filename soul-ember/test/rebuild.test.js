@@ -829,11 +829,11 @@ test('thornbound ossuary biome spawns bramble shifter and spore weaver in region
   assert(regional.some(e=>e.id==='weaver'));
 });
 
-test('dynamic room events initialize cursed altar, treasure vault, and campfire shrine in outer rooms',()=>{
+test('dynamic room events initialize cursed altar, treasure vault, summon stone, and campfire shrine in outer rooms',()=>{
   const g=new Game({seed:601});
   assert(g.roomEvents,'roomEvents initialized');
   const eventTypes=Object.values(g.roomEvents).map(e=>e.type).sort();
-  assert.deepEqual(eventTypes,['altar','campfire','vault']);
+  assert.deepEqual(eventTypes,['altar','campfire','summonStone','vault']);
   for(const ev of Object.values(g.roomEvents)){
     assert.notEqual(ev.room,4,'Special room events never override center Cathedral room 4');
     assert(ev.room>=0&&ev.room<=8,'Room index is in 3x3 grid range 0..8');
@@ -3314,4 +3314,73 @@ test('LinkedIn Growth 25-Update Suite: Wave 1 opening pack, daily reset timer, s
   // icons.js must contain zero Unicode emojis
   const iconSrc = fs.readFileSync(new URL('../src/rebuild/icons.js', import.meta.url), 'utf8');
   assert(!/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(iconSrc), 'icons.js must contain zero Unicode emojis');
+});
+
+test('18-Bug Fix Verification: kill event preserves monster ID, Ranked startWave on advance, Malakor singularity fallback, Glass Ember altar clamp, Colosseum shrines, summonStone, floor gold scoop & Tutorial keybinds', async () => {
+  const { normalizeProgress } = await import('../src/rebuild/progress.js');
+  const { Tutorial } = await import('../src/rebuild/tutorial.js');
+
+  // 1. emit('kill') preserves monster/enemyType ID for Codex discovery
+  const g1 = new Game({ seed: 1001 });
+  g1.spawnTimer = 999;
+  const t = g1.spawn('thrall', { x: 0, z: 2 });
+  t.hp = 0;
+  tick(g1, 1);
+  const kEv = g1.events.find(e => e.type === 'kill');
+  assert.equal(kEv.enemyType, 'thrall');
+  assert.equal(kEv.monster, 'thrall');
+
+  // 2. Ranked World 1 -> World 2 advances wave cleanly via startWave()
+  const g2 = new Game({ hero: 'cinder', seed: 1002, ranked: true });
+  g2.spawnTimer = 999;
+  g2.waveInWorld = 3; g2.globalWave = 3;
+  g2.waveSpawned = g2.waveTotal; g2.waveKilled = g2.waveTotal;
+  tick(g2, 1);
+  g2.continueStory();
+  g2.enemies.find(e => e.boss).hp = 0;
+  tick(g2, 1);
+  assert.equal(g2.biome, 1);
+  assert.equal(g2.globalWave, 4);
+  assert.equal(g2.waveKilled, 0);
+  g2.skipMerchant();
+  tick(g2, 1);
+  assert.equal(g2.state, 'playing', 'Ranked World 2 must stay in combat instead of skipping straight to Boss Story');
+
+  // 3. Glass Ember Blood of Fury preserves 1 HP override
+  const g3 = new Game({ seed: 1003, modifier: 'glassEmber' });
+  const altar = Object.values(g3.roomEvents).find(e => e.type === 'altar');
+  assert(g3.acceptPact('fury', altar.room));
+  assert.equal(g3.player.maxHp, 1);
+
+  // 4. Malakor phase burst (<18% HP) still triggers Singularity
+  const g4 = new Game({ seed: 1004 });
+  g4.spawnTimer = 999; g4.biome = 3; g4.worldIndex = 3; g4.bossSpawned = true;
+  const m = g4.spawn('malakor', { x: 0, z: 6 });
+  m.hp = Math.round(m.maxHp * 0.15);
+  tick(g4, 1);
+  assert.equal(m.phase, 4);
+  assert(g4.zones.some(z => z.kind === 'singularity'), 'Singularity triggered even when bursting past Phase 3');
+  assert(!('crownOfAscended' in g4.player.relics));
+
+  // 5. Colosseum shrines inside Room 4 & standard summonStone spawned
+  const g5 = new Game({ seed: 1005, modifier: 'colosseumOfBone' });
+  assert(Object.values(g5.roomEvents).every(ev => Math.abs(ev.x) <= 11 && Math.abs(ev.z) <= 11));
+  assert(Object.values(g1.roomEvents).some(ev => ev.type === 'summonStone'), 'summonStone spawns in dungeon');
+
+  // 6. Floor gold auto-collected on claimVictory
+  const g6 = new Game({ seed: 1006 });
+  g6.drop('gold', 5, 5, 42);
+  g6.biome = 2; g6.state = 'convergence';
+  g6.claimVictory();
+  assert.equal(g6.gold, 42);
+
+  // 7. normalizeProgress sanitizes corrupt imported saves
+  const clean = normalizeProgress({ version: 4, gold: 'NaN', selected: 'bad', armory: { vitality: 500 } });
+  assert.equal(clean.gold, 0);
+
+  // 8. Tutorial reflects custom keybinds
+  const tut = new Tutorial(true);
+  tut.step = 2;
+  const step3 = tut.current(false, { skill0: 'j', skill1: 'k', dash: 'shift', ultimate: 'u', shop: 'm' });
+  assert(step3.hint.includes('[J]') && step3.hint.includes('[K]') && step3.hint.includes('[SHIFT]'));
 });

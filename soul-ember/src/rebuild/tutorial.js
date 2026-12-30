@@ -96,10 +96,19 @@ export class Tutorial{
   }
   return null;
  }
- current(isTouch=false){
+ current(isTouch=false,keybinds=null){
   if(!this.active||this.completed)return null;
   const def=TUTORIAL_STEPS[this.step];
   if(!def)return null;
-  return {...def,hint:isTouch&&def.touchHint?def.touchHint:def.hint,keys:isTouch&&def.touchKeys?def.touchKeys:def.keys,index:this.step+1,total:TUTORIAL_STEPS.length};
+  const fmt=k=>k===' '?'Space':String(k||'').toUpperCase();
+  if(isTouch){
+   return {...def,hint:def.touchHint||def.hint,keys:def.touchKeys||def.keys,index:this.step+1,total:TUTORIAL_STEPS.length};
+  }
+  const kb=keybinds||{skill0:'q',skill1:'e',dash:' ',ultimate:'r',shop:'b'};
+  const k0=fmt(kb.skill0||'q'),k1=fmt(kb.skill1||'e'),kd=fmt(kb.dash||' '),ku=fmt(kb.ultimate||'r'),ks=fmt(kb.shop||'b');
+  let hint=def.hint,keys=def.keys;
+  if(def.id==='combat'){hint=`Cast an active skill [${k0}] or [${k1}], and Dodge [${kd}] through red enemy telegraphs.`;keys=[k0,k1,kd];}
+  else if(def.id==='mastery'){hint=`Unleash your Signature [${ku}] when charged, or inspect Build & Altar [${ks}].`;keys=[ku,ks];}
+  return {...def,hint,keys,index:this.step+1,total:TUTORIAL_STEPS.length};
  }
 }
