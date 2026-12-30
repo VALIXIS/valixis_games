@@ -40,3 +40,9 @@ trigger: model_decision
    - Ultra-slim bottom-center vitals (`height: 4px`, `width <= 200px`).
    - When a modal is open on short landscape screens, anchor `#toast` to the top edge so it never covers modal actions or footers.
    - Remove legacy `?v=16` query params when directing users to test live URLs.
+
+7. **Visual-First UI & Iconography (Show, Don't Tell — Zero Emojis)**
+   - Never ship text-only cards or plain 2-letter initials (`CW`, `GK`) for Heroes, Armory upgrades, Forge/Merchant/Level-Up choices, or Codex medals. Give every card a bespoke inline SVG emblem/crest (`viewBox="0 0 24 24"`), rarity/category accent border, and visual rank pips or progress bars instead of verbose prose.
+   - Keep card descriptions scannable (`<= 1` short stat/effect line, bold numeric deltas like `+12% DMG` in accent color); replace multi-sentence paragraphs with icons and meters.
+   - Adapt tutorial and control prompts to input mode (`Drag stick to move` on touch vs. `WASD` on desktop) and never stack a tutorial card over the hero while a story whisper banner is active.
+   - Strictly **zero Unicode emojis** anywhere in UI, SVG fallbacks, toasts, or docs.

@@ -514,3 +514,43 @@ body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after
  .model-crest{height:42px;margin-bottom:4px}
  .hero-card p{min-height:0;font-size:10px}
 }
+
+.ui-svg{width:15px;height:15px;flex:0 0 auto;opacity:.88}
+.nav-ico{display:inline-flex;align-items:center;gap:9px}
+.control-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px;max-width:340px}
+.ctrl-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 7px;border:1px solid #3c4435;background:#161c17cc;border-radius:3px;font:600 9px/1 'Inter',sans-serif;color:#9da38e;letter-spacing:.4px}
+.ctrl-chip kbd{background:#273026;border:1px solid #596249;border-radius:2px;padding:1px 4px;color:#e7d7aa;font:700 9px/1 'Inter',sans-serif}
+.crest-svg{width:34px;height:34px;color:#f5ebd0;filter:drop-shadow(0 0 10px var(--hero-color,#d4af37));z-index:1}
+.hero-card.is-locked .crest-svg{opacity:.38;filter:none}
+.lock-pip{position:absolute;right:4px;bottom:4px;color:#b8aa79;width:14px;height:14px}
+.hero-bars{display:grid;gap:4px;margin:6px 0 8px}
+.hero-bars div{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:6px;font:700 8px/1 'Cinzel',serif;color:#9ea48e;letter-spacing:.8px}
+.hero-bars i{display:block;height:4px;background:#131814;border:1px solid #3a4234;border-radius:2px;overflow:hidden}
+.hero-bars b{display:block;height:100%;background:linear-gradient(90deg,color-mix(in srgb,var(--hero-color,#d4af37) 75%,#fff),var(--hero-color,#d4af37))}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.card-emblem{width:28px;height:28px;display:grid;place-items:center;border-radius:4px;border:1px solid #5b634b;background:#161d17;color:#e7d39a;flex:0 0 auto}
+.card-svg{width:17px;height:17px}
+.rank-pips{display:inline-flex;gap:4px}
+.rank-pips span{width:12px;height:5px;border-radius:1px;background:#171d18;border:1px solid #49523e}
+.rank-pips span.lit{background:#e5c158;border-color:#ffe48f;box-shadow:0 0 6px rgba(229,193,88,.45)}
+.stat-delta{color:#ffd86b;font-weight:700}
+.card.cat-weapon{border-left:3px solid #e06c53}
+.card.cat-armor{border-left:3px solid #5ea8e6}
+.card.cat-arcane{border-left:3px solid #c084fc}
+.card.cat-relic{border-left:3px solid #d4af37}
+.card.cat-rite{border-left:3px solid #38bdf8}
+.card.cat-heal{border-left:3px solid #4ade80}
+.card.cat-free{border-left:3px solid #a3e635}
+.medal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:14px 0 18px}
+.medal-tile{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #3d4537;background:#121813b3;border-radius:4px;color:#818877}
+.medal-tile strong{display:block;font:700 11px/1.2 'Cinzel',serif;color:#b2b8a3;letter-spacing:.4px}
+.medal-tile small{display:block;font-size:10px;line-height:1.3;margin-top:2px}
+.medal-emblem{width:34px;height:34px;display:grid;place-items:center;border-radius:50%;border:1px solid #414939;background:#19201a;color:#6c7361}
+.medal-svg{width:17px;height:17px}
+.medal-tile.complete{border-color:#a88f4c;background:linear-gradient(90deg,#3d341fcc,#171e18cc);color:#e4d9b5}
+.medal-tile.complete strong{color:#ffe082}
+.medal-tile.complete .medal-emblem{border-color:#e5c158;background:#3a2f15;color:#ffd86b;box-shadow:0 0 10px rgba(229,193,88,.28)}
+.medal-gold{font:700 10px/1 'Cinzel',serif;color:#d6b868;font-style:normal}
+#story-banner:not([hidden]) ~ #guide{top:138px}
+@media(max-width:680px){.medal-grid{grid-template-columns:1fr}.control-chips{display:none}}
+@media(max-height:520px){#story-banner:not([hidden]) ~ #guide{top:86px}.tut-card{padding:8px 12px;font-size:11px}}

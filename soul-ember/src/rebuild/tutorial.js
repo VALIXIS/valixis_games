@@ -3,28 +3,36 @@ export const TUTORIAL_STEPS=[
   id:'move',
   title:'Move & Auto-Attack',
   hint:'Move with WASD or Arrows. Your weapon attacks nearby foes automatically.',
+  touchHint:'Drag the left stick to move. Your weapon attacks nearby foes automatically.',
   keys:['WASD'],
+  touchKeys:['STICK'],
   check:(t)=>t.moved>=4
  },
  {
   id:'level',
   title:'Gather Souls & Level Up',
   hint:'Collect glowing Soul orbs to reach Level 2 and choose your first upgrade.',
+  touchHint:'Collect glowing Soul orbs to reach Level 2 and pick your first upgrade.',
   keys:['SOULS'],
+  touchKeys:['SOULS'],
   check:(t,game)=>((game?.player?.level||1)>=2)
  },
  {
   id:'combat',
   title:'Active Skills & Dodge',
   hint:'Cast an active skill [Q] or [E], and Dodge [Space] through red enemy telegraphs.',
+  touchHint:'Tap your right-hand skill buttons and Dodge through red enemy telegraphs.',
   keys:['Q','E','SPACE'],
+  touchKeys:['SKILLS','DODGE'],
   check:(t)=>t.skilled&&t.dashed
  },
  {
   id:'mastery',
   title:'Signature & Reliquary',
   hint:'Unleash your Signature [R] when charged, or inspect Build & Altar [B].',
+  touchHint:'Tap your Signature button when charged, or open Build in the top-right.',
   keys:['R','B'],
+  touchKeys:['SIG','BUILD'],
   check:(t)=>t.ulted||t.openedBuild
  }
 ];
@@ -88,9 +96,10 @@ export class Tutorial{
   }
   return null;
  }
- current(){
+ current(isTouch=false){
   if(!this.active||this.completed)return null;
   const def=TUTORIAL_STEPS[this.step];
-  return def?{...def,index:this.step+1,total:TUTORIAL_STEPS.length}:null;
+  if(!def)return null;
+  return {...def,hint:isTouch&&def.touchHint?def.touchHint:def.hint,keys:isTouch&&def.touchKeys?def.touchKeys:def.keys,index:this.step+1,total:TUTORIAL_STEPS.length};
  }
 }
