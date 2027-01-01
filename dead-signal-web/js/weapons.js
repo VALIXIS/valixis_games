@@ -140,6 +140,7 @@ export class ViewModel {
       side: THREE.DoubleSide,
       toneMapped: false,
     });
+    // Crossed axial jet flames shooting forward down -Z
     const jetGeo = new THREE.ConeGeometry(0.058, 0.24, 6, 1, true);
     jetGeo.rotateX(-Math.PI / 2);
     jetGeo.translate(0, 0, -0.11);
@@ -148,6 +149,7 @@ export class ViewModel {
     jetInnerGeo.rotateX(-Math.PI / 2);
     jetInnerGeo.translate(0, 0, -0.065);
     const jetInner = new THREE.Mesh(jetInnerGeo, flashCoreMat);
+    // Crossed side-vent petals (realistic muzzle-brake blast)
     const petalGeo = new THREE.PlaneGeometry(0.24, 0.055);
     const p1 = new THREE.Mesh(petalGeo, flashOuterMat);
     const p2 = new THREE.Mesh(petalGeo, flashOuterMat);
@@ -163,7 +165,7 @@ export class ViewModel {
     this.flashGroup = flashGroup;
     this.flashCoreMat = flashCoreMat;
     this.flashOuterMat = flashOuterMat;
-    // Keep flashMesh alias mapped to core plane for compatibility
+    // Keep flashMesh reference mapped to core plane for compatibility with tests/external hooks
     this.flashMesh = p3;
     this.lights.add(flashGroup);
 
@@ -271,7 +273,7 @@ export class ViewModel {
     return this.inspectTimer > 0;
   }
 
-  /** Toggle visible 3D weapon attachment meshes matching `attId`. */
+  /** Day 23: Apply mastery camo tint to the active weapon viewmodel. */
   syncAttachments(attId) {
     const model = this.models && this.models[this.index];
     if (!model) return;
@@ -282,12 +284,11 @@ export class ViewModel {
     });
   }
 
-  /** Day 23: Apply mastery camo tint to the active weapon viewmodel. */
   applyCamo(camoColor) {
     const model = this.models && this.models[this.index];
     if (!model) return;
     model.traverse((obj) => {
-      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHand || obj.userData.isHandPart)) return;
+      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHandPart)) return;
       if (obj.isMesh && obj.material && obj.material.color) {
         if (obj.material.userData && obj.material.userData.isNoCamo) return;
         if (obj.userData.baseColorHex === undefined) {
@@ -462,7 +463,7 @@ export class ViewModel {
       }
     }
 
-    // Muzzle flash decay with dynamic 3D starburst scaling
+    // Muzzle flash decay with randomized dynamic roll per shot
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
       if (this.flashTimer <= 0) {

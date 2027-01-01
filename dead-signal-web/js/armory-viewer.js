@@ -13,8 +13,8 @@ export class ArmoryViewer {
     this.currentModel = null;
     this.activeWeaponId = 'pistol';
     this.activeCamoHex = null;
-    this.rotY = 0.65;
-    this.rotX = 0.08;
+    this.rotY = 0.78;
+    this.rotX = 0.14;
     this.velY = 0;
     this.dragging = false;
     this.lastX = 0;
@@ -42,7 +42,7 @@ export class ArmoryViewer {
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 10);
     this.camera.position.set(0, 0.08, 0.94);
 
-    // Procedural softbox studio PMREM environment so brushed steel & brass guns gleam realistically
+    // Procedural softbox studio PMREM environment so brushed steel & brass guns gleam realistically!
     try {
       if (typeof document !== 'undefined' && typeof THREE.PMREMGenerator === 'function') {
         const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -58,6 +58,7 @@ export class ArmoryViewer {
         bg.addColorStop(1.0, '#111618');
         ctx.fillStyle = bg;
         ctx.fillRect(0, 0, 128, 64);
+        // Studio softbox highlights
         ctx.fillStyle = 'rgba(255,250,235,0.92)';
         ctx.fillRect(18, 6, 36, 12);
         ctx.fillStyle = 'rgba(190,232,255,0.85)';
@@ -136,12 +137,12 @@ export class ArmoryViewer {
       this.currentModel = null;
     }
     const model = buildGun(this.activeWeaponId);
-    // Strip first-person gloved hands & sleeve cuffs on the turntable display
-    const toRemove = [];
+    // Armory shows the clean rotating firearm only (no operator hand/cuff meshes)
+    const handNodes = [];
     model.traverse((obj) => {
-      if (obj.userData && (obj.userData.isHand || obj.userData.isHandPart)) toRemove.push(obj);
+      if (obj.userData && obj.userData.isHandPart) handNodes.push(obj);
     });
-    for (const h of toRemove) {
+    for (const h of handNodes) {
       if (h.parent) h.parent.remove(h);
     }
     // Center model cleanly on turntable
@@ -172,7 +173,7 @@ export class ArmoryViewer {
     this.activeCamoHex = camoHex;
     if (!this.currentModel) return;
     this.currentModel.traverse((obj) => {
-      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHand || obj.userData.isHandPart)) return;
+      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHandPart)) return;
       if (obj.isMesh && obj.material && obj.material.color) {
         if (obj.material.userData && obj.material.userData.isNoCamo) return;
         if (obj.userData.armoryBaseHex === undefined) {

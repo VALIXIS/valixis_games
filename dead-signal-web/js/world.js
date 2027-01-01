@@ -223,7 +223,7 @@ function districtFacadeTexture(rng, theme = 'office') {
     ctx.fillStyle = trimColor;
     ctx.fillRect(0, padY + y * ch - 4, s, 8);
     for (let x = 0; x < cols; x++) {
-      const lit = rng() > (theme === 'industrial' ? 0.82 : theme === 'commercial' ? 0.56 : 0.72);
+      const lit = rng() > (theme === 'industrial' ? 0.72 : theme === 'commercial' ? 0.38 : 0.52);
       const wx = padX + x * cw + cw * 0.16;
       const wy = padY + y * ch + ch * 0.2;
       const ww = cw * 0.68;
@@ -253,7 +253,7 @@ function districtFacadeTexture(rng, theme = 'office') {
         ctx.fillStyle = g;
         ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
-        emis.fillStyle = warm ? 'rgba(220,162,88,0.72)' : 'rgba(116,184,225,0.62)';
+        emis.fillStyle = warm ? 'rgba(255,198,112,0.95)' : 'rgba(148,218,255,0.82)';
         emis.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
         // Blinds / darkened upper corner for realism
@@ -375,16 +375,16 @@ export function buildWorld(scene) {
     return object;
   }
 
-  scene.background = new THREE.Color(0x091019);
-  scene.fog = new THREE.FogExp2(0x0c141d, 0.019);
+  scene.background = new THREE.Color(0x132436);
+  scene.fog = new THREE.FogExp2(0x192d40, 0.0145);
 
-  // ---------- lighting (balanced moonlit survival-horror chiaroscuro) ----------
-  const hemi = new THREE.HemisphereLight(0x6e92bd, 0x1e2420, 0.95);
+  // ---------- lighting (crisp moonlit twilight + cool rim backlight for zombie readability) ----------
+  const hemi = new THREE.HemisphereLight(0xc8e4ff, 0x425448, 2.75);
   scene.add(hemi);
-  const ambient = new THREE.AmbientLight(0x28384a, 0.42);
+  const ambient = new THREE.AmbientLight(0x58728c, 1.75);
   scene.add(ambient);
 
-  const moon = new THREE.DirectionalLight(0xc2dcff, 2.35);
+  const moon = new THREE.DirectionalLight(0xd8ecff, 3.2);
   moon.position.set(-36, 56, 28);
   moon.castShadow = true;
   moon.shadow.mapSize.set(1024, 1024);
@@ -399,8 +399,7 @@ export function buildWorld(scene) {
   scene.add(moon);
   scene.add(moon.target);
 
-  // Strong cool backlight rim carves zombie silhouettes through night mist
-  const rim = new THREE.DirectionalLight(0x4b8ec4, 1.35);
+  const rim = new THREE.DirectionalLight(0x8ec8f5, 1.55);
   rim.position.set(30, 22, -42);
   scene.add(rim);
 
@@ -1036,10 +1035,10 @@ export function buildWorld(scene) {
   // ---------- Atmospheric moonlight & relay-tower god rays ----------
   const godRays = [];
   const moonRaySpots = [
-    [-22, 34, -26, 0.22, -0.34, 7.2, 38, 0.05],
-    [16, 36, -6, 0.2, -0.32, 6.4, 40, 0.045],
-    [-14, 34, 24, 0.24, -0.33, 6.8, 38, 0.042],
-    [22, 36, 42, 0.2, -0.32, 7.0, 40, 0.038],
+    [-22, 34, -26, 0.22, -0.34, 7.2, 38, 0.055],
+    [16, 36, -6, 0.2, -0.32, 6.4, 40, 0.05],
+    [-14, 34, 24, 0.24, -0.33, 6.8, 38, 0.048],
+    [22, 36, 42, 0.2, -0.32, 7.0, 40, 0.042],
   ];
   for (const [gx, gy, gz, rx, rz, rad, h, inten] of moonRaySpots) {
     const shaft = lightCone(0x9fd0ff, rad, h, inten);
@@ -1049,7 +1048,7 @@ export function buildWorld(scene) {
     godRays.push(shaft);
   }
   // Emerald volumetric relay-tower sweep beam cutting through the night fog
-  const towerBeam = lightCone(0x3dff9a, 14, 58, 0.06);
+  const towerBeam = lightCone(0x3dff9a, 14, 58, 0.065);
   towerBeam.position.set(0, 26, -72);
   towerBeam.rotation.set(1.18, 0, 0.22);
   scene.add(towerBeam);
@@ -1324,6 +1323,7 @@ export function buildWorld(scene) {
   const decalTex = canvasTexture(128, (ctx, s) => {
     ctx.clearRect(0, 0, s, s);
     const dRng = makeRng(9091);
+    // Main coagulated crimson pool
     const g = ctx.createRadialGradient(s / 2, s / 2, 4, s / 2, s / 2, s * 0.44);
     g.addColorStop(0.0, 'rgba(64, 4, 8, 0.94)');
     g.addColorStop(0.55, 'rgba(48, 4, 8, 0.84)');
@@ -1333,6 +1333,7 @@ export function buildWorld(scene) {
     ctx.beginPath();
     ctx.ellipse(s / 2, s / 2, s * 0.36, s * 0.32, 0.3, 0, Math.PI * 2);
     ctx.fill();
+    // Organic arterial splatter droplets around perimeter
     for (let i = 0; i < 18; i++) {
       const ang = dRng() * Math.PI * 2;
       const dist = s * (0.18 + dRng() * 0.24);
@@ -1386,10 +1387,8 @@ export function buildWorld(scene) {
     beaconLight.intensity = 12 + Math.sin(t * 2.6) * 7;
     beaconGlow.material.opacity = 0.5 + Math.sin(t * 2.6) * 0.2;
     radarPivot.rotation.y += dt * 0.85;
-    if (towerBeam.material && towerBeam.material.uniforms && towerBeam.material.uniforms.uIntensity) {
-      towerBeam.rotation.y = t * 0.42;
-      towerBeam.material.uniforms.uIntensity.value = blackout ? 0.032 : 0.056 + Math.sin(t * 2.6) * 0.015;
-    }
+    towerBeam.rotation.y = t * 0.42;
+    towerBeam.material.uniforms.uIntensity.value = blackout ? 0.032 : 0.058 + Math.sin(t * 2.6) * 0.016;
 
     // Quarantine cruiser emergency lightbar
     const pulse = Math.sin(t * 9.5);

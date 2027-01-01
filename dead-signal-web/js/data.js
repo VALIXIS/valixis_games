@@ -90,30 +90,30 @@ export const ATTACHMENTS = [
 export const TYPES = {
   walker: {
     hp: 100, speed: 2.05, damage: 11, reach: 1.9, scale: 1, score: 100,
-    skin: 0x8ea874, shirt: 0x4b5442, pants: 0x353b31, eye: 0xd6ff5c,
+    skin: 0x9aa49e, shirt: 0x5c6870, pants: 0x383e44, eye: 0xd4dbbe,
   },
   runner: {
     hp: 58, speed: 4.2, damage: 7, reach: 1.75, scale: 0.93, score: 160,
-    skin: 0xc2a27c, shirt: 0x6b3a3e, pants: 0x3d2f2f, eye: 0xff7a3d,
+    skin: 0xa89288, shirt: 0x7c3438, pants: 0x3b3232, eye: 0xff7038,
   },
   brute: {
     // 340 rather than 430: the balance sim showed the late curve was almost
     // entirely brute hit points, and elite waves spiked 73% in health.
     hp: 340, speed: 1.4, damage: 30, reach: 2.3, scale: 1.6, score: 450,
-    skin: 0x998e68, shirt: 0x474036, pants: 0x332e28, eye: 0xff2f2f,
+    skin: 0x8e867a, shirt: 0x434a4e, pants: 0x2e3235, eye: 0xff3b2c,
   },
   spitter: {
     // Holds range and lobs acid. Fragile enough that the rifle answers it
     // cleanly, dangerous enough that ignoring one is not an option.
     hp: 130, speed: 1.9, damage: 13, reach: 2.0, scale: 1.02, score: 300,
     ranged: true, spitRange: 24, spitCooldown: 2.7,
-    skin: 0xaeba7e, shirt: 0x52613e, pants: 0x343a2b, eye: 0xb6ff3d,
+    skin: 0x8c9674, shirt: 0x4f5f3c, pants: 0x30382a, eye: 0xbfff4a,
   },
   bloater: {
     // A walking gas bag: slow and tough, and it ruptures when it dies. Killing
     // one inside the horde is a trade, which is the point.
     hp: 195, speed: 1.15, damage: 24, reach: 2.25, scale: 1.38, score: 380,
-    skin: 0xa8b468, shirt: 0x525234, pants: 0x34382a, eye: 0xffc23d,
+    skin: 0xa49f7e, shirt: 0x6f6838, pants: 0x363626, eye: 0xffb83c,
     explode: true, burstRadius: 4.6, burstDamage: 95,
   },
   // Lurkers are the new read. Low, fast, tireless at night, and they close
@@ -122,26 +122,26 @@ export const TYPES = {
   // ignoring one is a mistake.
   lurker: {
     hp: 86, speed: 5.0, damage: 15, reach: 1.85, scale: 0.86, score: 200,
-    skin: 0x62564e, shirt: 0x3c3631, pants: 0x2b2724, eye: 0xffb04d,
+    skin: 0x7c7672, shirt: 0x3b3539, pants: 0x29262b, eye: 0xffad48,
     nightSpeed: 6.5,
   },
   stalker: {
     // Weaves laterally and bursts forward at close-mid range to break crosshair tracking.
     hp: 95, speed: 4.1, damage: 16, reach: 1.9, scale: 0.96, score: 240,
-    skin: 0x7c8ca0, shirt: 0x30384c, pants: 0x232938, eye: 0x44f2ff,
+    skin: 0x8494a0, shirt: 0x344156, pants: 0x272e3a, eye: 0x52eaff,
     zigZag: true,
   },
   screamer: {
     // Holds mid-range and unleashes a sonic shriek that rallies nearby infected into a sprint.
     hp: 115, speed: 2.35, damage: 12, reach: 1.9, scale: 1.0, score: 340,
     ranged: true, spitRange: 18, spitCooldown: 5.5,
-    skin: 0x9e7098, shirt: 0x5a2c56, pants: 0x3b203d, eye: 0xff33aa,
+    skin: 0xa4889e, shirt: 0x743462, pants: 0x3e2438, eye: 0xff46b8,
   },
   juggernaut: {
     // Riot-armored tank: takes 50% reduced body damage (aim for head/explosives) and bull-charges.
     hp: 420, speed: 1.65, damage: 34, reach: 2.35, scale: 1.52, score: 520,
     armoredFront: true,
-    skin: 0x757b82, shirt: 0x323944, pants: 0x242a33, eye: 0xffaa22,
+    skin: 0x828a92, shirt: 0x3e4856, pants: 0x28303b, eye: 0xffaa30,
   },
 };
 
@@ -153,22 +153,22 @@ export const TYPES = {
 export const BOSSES = [
   {
     id: 'gatekeeper', name: 'GATEKEEPER', base: 'brute',
-    hpMul: 4.5, dmgMul: 1.85, scaleMul: 1.35, speedMul: 1.12, scoreMul: 10,
-    line: 'It does not flinch. Upgrade and aim for its spine.',
+    hpMul: 6.5, dmgMul: 2.05, scaleMul: 1.38, speedMul: 1.18, scoreMul: 12,
+    line: 'Heavy riot plating. Aim for its glowing spine weakpoint.',
     // Signature move: both arms overhead, then the ground answers.
     ability: 'slam',
   },
   {
     id: 'howler', name: 'THE HOWLER', base: 'runner',
-    hpMul: 38, dmgMul: 5.2, scaleMul: 1.9, speedMul: 0.72, scoreMul: 12,
-    line: 'Fast. Loud. It closes before you can reload.',
+    hpMul: 44, dmgMul: 5.6, scaleMul: 1.26, speedMul: 0.78, scoreMul: 14,
+    line: 'Fast. Loud. It rallies the horde and charges before you reload.',
     // Signature move: a committed, telegraphed straight-line charge.
     ability: 'charge',
   },
   {
     id: 'butcher', name: 'THE BUTCHER', base: 'brute',
-    hpMul: 9.5, dmgMul: 2.35, scaleMul: 1.6, speedMul: 1.02, scoreMul: 15,
-    line: 'Every swing is a two-hit kill. Do not let it reach you.',
+    hpMul: 10.5, dmgMul: 2.5, scaleMul: 1.62, speedMul: 1.08, scoreMul: 18,
+    line: 'Every cleave is lethal. Keep moving and watch the hook.',
     // Signature move: a wide, slow cleave that covers the dodging lane.
     ability: 'cleave',
   },

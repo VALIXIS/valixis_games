@@ -245,6 +245,7 @@ const gradeMat = new THREE.ShaderMaterial({
     uAberration: { value: 0.002 },
     uVignette: { value: 0.68 },
     uGrain: { value: 0.012 },
+    uBloom: { value: 0.42 },
   },
   depthTest: false,
   depthWrite: false,
@@ -262,10 +263,22 @@ const gradeMat = new THREE.ShaderMaterial({
     uniform float uAberration;
     uniform float uVignette;
     uniform float uGrain;
+    uniform float uBloom;
     varying vec2 vUv;
 
     float hash(vec2 p) {
       return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+    }
+
+    vec3 sampleBloom(vec2 uv) {
+      if (uBloom <= 0.01) return vec3(0.0);
+      vec2 texel = 3.2 / max(uResolution, vec2(1.0));
+      vec3 s0 = texture2D(tDiffuse, uv + vec2( texel.x,  texel.y)).rgb;
+      vec3 s1 = texture2D(tDiffuse, uv + vec2(-texel.x,  texel.y)).rgb;
+      vec3 s2 = texture2D(tDiffuse, uv + vec2( texel.x, -texel.y)).rgb;
+      vec3 s3 = texture2D(tDiffuse, uv + vec2(-texel.x, -texel.y)).rgb;
+      vec3 b = max(s0 - 0.72, 0.0) + max(s1 - 0.72, 0.0) + max(s2 - 0.72, 0.0) + max(s3 - 0.72, 0.0);
+      return b * (0.42 * uBloom);
     }
 
     void main() {
@@ -279,6 +292,7 @@ const gradeMat = new THREE.ShaderMaterial({
       col.g = texture2D(tDiffuse, vUv).g;
       col.b = texture2D(tDiffuse, vUv - shift).b;
       col = clamp(col, 0.0, 1.0);
+      col += sampleBloom(vUv);
 
       // Filmic S-curve: deeper shadows, cleaner highlights.
       col = mix(col, col * col * (3.0 - 2.0 * col), 0.24);
@@ -350,7 +364,8 @@ function applyQuality() {
     devicePixelRatio: window.devicePixelRatio || 1,
   });
   renderer.shadowMap.enabled = renderProfile.shadowsEnabled;
-  renderer.toneMappingExposure = 1.12 * (renderProfile.brightness || 1.35);
+  renderer.toneMappingExposure = 1.42 * (renderProfile.brightness || 1.35);
+  gradeMat.uniforms.uBloom.value = renderProfile.gradeEnabled ? 0.44 : 0.14;
   renderer.setPixelRatio(renderProfile.pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight, false);
   // Only dispose/recreate the shadow map texture when shadow size actually changes
@@ -411,23 +426,83 @@ const viewFill = new THREE.DirectionalLight(0x8cd0ff, 1.85);
 viewFill.position.set(-1.3, 0.5, 0.7);
 viewScene.add(viewFill);
 
+// Procedural night-city HDR-like PMREM environment matching mobile app for crisp wet asphalt & steel reflections
+(() => {
+  try {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader?.();
+    const envCanvas = document.createElement('canvas');
+    envCanvas.width = 256;
+    envCanvas.height = 128;
+    const ectx = envCanvas.getContext('2d');
+    const grad = ectx.createLinearGradient(0, 0, 0, 128);
+    grad.addColorStop(0.0, '#091426');
+    grad.addColorStop(0.28, '#13283d');
+    grad.addColorStop(0.46, '#234454');
+    grad.addColorStop(0.52, '#2d4b3f');
+    grad.addColorStop(0.62, '#161b20');
+    grad.addColorStop(1.0, '#07090d');
+    ectx.fillStyle = grad;
+    ectx.fillRect(0, 0, 256, 128);
+    ectx.fillStyle = '#0c1218';
+    for (let x = 0; x < 256; x += 10) {
+      const h = 6 + ((x * 37) % 18);
+      ectx.fillRect(x, 64 - h, 8, h + 4);
+    }
+    const moonGrad = ectx.createRadialGradient(62, 28, 2, 62, 28, 28);
+    moonGrad.addColorStop(0.0, 'rgba(235, 246, 255, 1.0)');
+    moonGrad.addColorStop(0.28, 'rgba(150, 200, 255, 0.72)');
+    moonGrad.addColorStop(1.0, 'rgba(150, 200, 255, 0.0)');
+    ectx.fillStyle = moonGrad;
+    ectx.fillRect(30, 0, 64, 60);
+    for (const [lx, ly, r, a] of [[112, 56, 22, 0.78], [186, 58, 18, 0.68], [28, 60, 16, 0.55]]) {
+      const sg = ectx.createRadialGradient(lx, ly, 1, lx, ly, r);
+      sg.addColorStop(0.0, `rgba(255, 212, 148, ${a})`);
+      sg.addColorStop(0.4, `rgba(255, 166, 86, ${a * 0.45})`);
+      sg.addColorStop(1.0, 'rgba(255, 166, 86, 0.0)');
+      ectx.fillStyle = sg;
+      ectx.fillRect(lx - r, ly - r, r * 2, r * 2);
+    }
+    const rg = ectx.createRadialGradient(212, 38, 1, 212, 38, 24);
+    rg.addColorStop(0.0, 'rgba(92, 255, 178, 0.85)');
+    rg.addColorStop(0.4, 'rgba(42, 198, 128, 0.32)');
+    rg.addColorStop(1.0, 'rgba(42, 198, 128, 0.0)');
+    ectx.fillStyle = rg;
+    ectx.fillRect(188, 14, 48, 48);
+    const envTex = new THREE.CanvasTexture(envCanvas);
+    envTex.mapping = THREE.EquirectangularReflectionMapping;
+    envTex.colorSpace = THREE.SRGBColorSpace;
+    const envRT = pmrem.fromEquirectangular(envTex);
+    scene.environment = envRT.texture;
+    scene.environmentIntensity = 0.78;
+    viewScene.environment = envRT.texture;
+    viewScene.environmentIntensity = 1.25;
+    envTex.dispose();
+    pmrem.dispose();
+  } catch (err) { /* fallback cleanly if PMREM unsupported */ }
+})();
+
 const world = buildWorld(scene);
 const audio = new AudioEngine();
+// Match mobile app clean street startup (no blocking catwalks/barricades/caches on Wave 1)
+const MINIMAL_CORE_MODE = true;
 const verticalityManager = new VerticalityManager(scene, audio);
-verticalityManager.initWorldExpansions(world.colliders, (x, z, w, d, h) => {
-  world.colliders.push({
-    minX: x - w / 2,
-    maxX: x + w / 2,
-    minZ: z - d / 2,
-    maxZ: z + d / 2,
-    height: h,
-    isPlatform: true,
-  });
-});
 world.platforms = verticalityManager.platforms;
 const barricadeManager = new BarricadeManager(scene, THREE);
-barricadeManager.initDefaultChokePoints(world.colliders);
 const trapManager = new TrapManager(scene, audio);
+if (!MINIMAL_CORE_MODE) {
+  verticalityManager.initWorldExpansions(world.colliders, (x, z, w, d, h) => {
+    world.colliders.push({
+      minX: x - w / 2,
+      maxX: x + w / 2,
+      minZ: z - d / 2,
+      maxZ: z + d / 2,
+      height: h,
+      isPlatform: true,
+    });
+  });
+  barricadeManager.initDefaultChokePoints(world.colliders);
+}
 const nav = new NavGrid(world.colliders, 2, world.navExtent, world.navRadius, verticalityManager.platforms);
 let navTimer = 0;
 const weatherManager = new WeatherManager(scene, audio);
@@ -446,6 +521,7 @@ const viewModel = new ViewModel(viewScene, viewCamera);
 
 function initDefaultInteractiveCaches() {
   cacheManager.reset();
+  if (MINIMAL_CORE_MODE) return;
   const lockerSpots = [
     { pos: new THREE.Vector3(-14.0, 0, -18.0), yaw: Math.PI * 0.5 },
     { pos: new THREE.Vector3(18.0, 0, -12.0), yaw: -Math.PI * 0.5 },
@@ -471,14 +547,65 @@ function initDefaultInteractiveCaches() {
 }
 initDefaultInteractiveCaches();
 
-// Flashlight rides on the camera: crisp high-contrast survival horror beam.
-const flashlight = new THREE.SpotLight(0xfff1d4, 58, 72, 0.48, 0.52, 1.25);
+// Flashlight rides on the camera: crisp illumination matching mobile app.
+const flashlight = new THREE.SpotLight(0xfff4d8, 42, 64, 0.58, 0.62, 1.35);
 flashlight.position.set(0.12, -0.06, 0);
 flashlight.castShadow = false;
 camera.add(flashlight);
 camera.add(flashlight.target);
 flashlight.target.position.set(0.12, -0.06, -1);
 flashlight.visible = true;
+
+// Telegraphed ground warning ring for Boss windups matching mobile app
+const bossTelegraphRing = new THREE.Mesh(
+  new THREE.RingGeometry(1.35, 1.95, 32),
+  new THREE.MeshBasicMaterial({ color: 0xff3b4e, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false })
+);
+bossTelegraphRing.userData.bossRingColors = { gatekeeper: 0xff6238, howler: 0x52eaff, butcher: 0xff2842 };
+bossTelegraphRing.rotation.x = -Math.PI / 2;
+bossTelegraphRing.position.y = 0.05;
+bossTelegraphRing.visible = false;
+scene.add(bossTelegraphRing);
+
+// Grenade throw arc preview dots while cooking
+const throwArcDots = [];
+const throwArcGeo = new THREE.SphereGeometry(0.055, 6, 5);
+const throwArcMat = new THREE.MeshBasicMaterial({ color: 0x9dff4d, transparent: true, opacity: 0.72, depthWrite: false });
+for (let i = 0; i < 16; i++) {
+  const dot = new THREE.Mesh(throwArcGeo, throwArcMat);
+  dot.visible = false;
+  scene.add(dot);
+  throwArcDots.push(dot);
+}
+const _arcDir = new THREE.Vector3();
+function updateThrowArc() {
+  const cooking = player.cookingState && player.cookingState.isCooking;
+  if (!cooking || !game.running || game.paused) {
+    for (let i = 0; i < throwArcDots.length; i++) throwArcDots[i].visible = false;
+    return;
+  }
+  camera.getWorldDirection(_arcDir);
+  const tDef = THROWABLE_TYPES[player.activeThrowable || 'frag'] || THROWABLE_TYPES.frag;
+  const speed = tDef.throwSpeed || 17.5;
+  const g = tDef.gravity || 20.0;
+  const vx = _arcDir.x * speed;
+  const vy = _arcDir.y * speed + (tDef.upwardVel || 5.0);
+  const vz = _arcDir.z * speed;
+  const sx = camera.position.x + _arcDir.x * 0.6;
+  const sy = camera.position.y - 0.15;
+  const sz = camera.position.z + _arcDir.z * 0.6;
+  for (let i = 0; i < throwArcDots.length; i++) {
+    const t = (i + 1) * 0.085;
+    const py = sy + vy * t - 0.5 * g * t * t;
+    if (py < 0.05) {
+      throwArcDots[i].visible = false;
+      continue;
+    }
+    throwArcDots[i].position.set(sx + vx * t, py, sz + vz * t);
+    throwArcDots[i].scale.setScalar(Math.max(0.45, 1.0 - i * 0.035));
+    throwArcDots[i].visible = true;
+  }
+}
 
 // Muzzle flash light in the world (the viewmodel light cannot reach it).
 const muzzleLight = new THREE.PointLight(0xffc887, 0, 18, 2);
@@ -945,26 +1072,96 @@ function updateParticles(dt) {
   arterialPool.update(dt);
 }
 
-// ---------------------------------------------------------------- tracers
-const tracerMat = new THREE.LineBasicMaterial({ color: 0xffe1ad, transparent: true, opacity: 0.85 });
+// ---------------------------------------------------------------- volumetric 3D ballistic tracers
+const tracerCoreGeo = new THREE.CylinderGeometry(0.0085, 0.0022, 1.0, 5, 1, false);
+tracerCoreGeo.rotateX(Math.PI / 2);
+const tracerSheathGeo = new THREE.CylinderGeometry(0.024, 0.005, 1.0, 5, 1, true);
+tracerSheathGeo.rotateX(Math.PI / 2);
+const tracerCoreMat = new THREE.MeshBasicMaterial({
+  color: 0xfff8df,
+  transparent: true,
+  opacity: 0.96,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  toneMapped: false,
+});
+const tracerSheathMat = new THREE.MeshBasicMaterial({
+  color: 0xffaa42,
+  transparent: true,
+  opacity: 0.72,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  toneMapped: false,
+});
 const tracers = [];
-for (let i = 0; i < 14; i++) {
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-  const line = new THREE.Line(geo, tracerMat);
-  line.visible = false;
-  line.frustumCulled = false;
-  scene.add(line);
-  tracers.push({ line, life: 0 });
+for (let i = 0; i < 20; i++) {
+  const group = new THREE.Group();
+  const core = new THREE.Mesh(tracerCoreGeo, tracerCoreMat);
+  const sheath = new THREE.Mesh(tracerSheathGeo, tracerSheathMat);
+  group.add(core, sheath);
+  group.visible = false;
+  group.frustumCulled = false;
+  scene.add(group);
+  tracers.push({
+    group,
+    from: new THREE.Vector3(),
+    to: new THREE.Vector3(),
+    dir: new THREE.Vector3(),
+    dist: 0,
+    travelled: 0,
+    speed: 195,
+    boltLen: 2.6,
+    life: 0,
+  });
 }
 let tracerCursor = 0;
+const _tracerMid = new THREE.Vector3();
+const _tracerQuat = new THREE.Quaternion();
+const _tracerForward = new THREE.Vector3(0, 0, -1);
 
 function spawnTracer(from, to) {
-  combatFx.spawnTracer(from, to);
+  const t = tracers[tracerCursor];
+  tracerCursor = (tracerCursor + 1) % tracers.length;
+  t.from.copy(from);
+  t.to.copy(to);
+  t.dir.subVectors(to, from);
+  t.dist = Math.max(0.25, t.dir.length());
+  t.dir.multiplyScalar(1 / t.dist);
+  t.travelled = 0;
+  t.boltLen = Math.min(3.4, Math.max(0.7, t.dist * 0.32));
+  t.speed = Math.min(260, Math.max(135, t.dist * 11.5));
+  t.life = Math.min(0.22, t.dist / t.speed + 0.045);
+
+  _tracerQuat.setFromUnitVectors(_tracerForward, t.dir);
+  t.group.quaternion.copy(_tracerQuat);
+  const head = Math.min(t.dist, t.boltLen * 0.55);
+  const tail = Math.max(0, head - t.boltLen);
+  const len = Math.max(0.25, head - tail);
+  t.group.scale.set(1, 1, len);
+  _tracerMid.copy(t.from).addScaledVector(t.dir, (head + tail) * 0.5);
+  t.group.position.copy(_tracerMid);
+  t.group.visible = true;
 }
 
 function updateTracers(dt) {
-  combatFx.update(dt);
+  for (const t of tracers) {
+    if (t.life <= 0) continue;
+    t.life -= dt;
+    t.travelled += t.speed * dt;
+    if (t.life <= 0 || t.travelled > t.dist + t.boltLen) {
+      t.group.visible = false;
+      t.life = 0;
+      continue;
+    }
+    const head = Math.min(t.dist, t.travelled + t.boltLen * 0.55);
+    const tail = Math.max(0, head - t.boltLen);
+    const len = Math.max(0.18, head - tail);
+    const fade = Math.min(1, t.life * 16);
+    t.group.scale.set(0.65 + fade * 0.35, 0.65 + fade * 0.35, len);
+    _tracerMid.copy(t.from).addScaledVector(t.dir, (head + tail) * 0.5);
+    t.group.position.copy(_tracerMid);
+  }
 }
 
 // ---------------------------------------------------------------- shell casings
@@ -3345,7 +3542,8 @@ function startWave(n) {
   game.spawnTimer = 0;
   game.boss = null;
   game.extractionAvailable = false;
-  game.hordeTimer = plan.horde ? 1.4 : 9 + Math.random() * 9;
+  game.hordeTimer = plan.horde ? 2.4 : 11 + Math.random() * 7;
+  game.hordePacksUsed = 0;
   game._lurkersSeenThisWave = 0;
 
   // The boss lands first, so it is the thing you see instead of one body in a
@@ -4652,7 +4850,7 @@ function startRun(atWave = 0, mods = null, challenge = null, endlessMode = false
   pickups.length = 0;
   for (const p of particles) { p.life = 0; p.mesh.visible = false; }
   for (const d of decals) { d.life = 0; d.mesh.visible = false; }
-  for (const t of tracers) { t.life = 0; t.line.visible = false; }
+  for (const t of tracers) { t.life = 0; if (t.group) t.group.visible = false; }
   for (const c of casings) { c.life = 0; c.mesh.visible = false; }
   debrisPool.reset();
   arterialPool.reset();
@@ -4751,10 +4949,12 @@ function startRun(atWave = 0, mods = null, challenge = null, endlessMode = false
     player.grenades = Math.min(GRENADE.maxCount * tCap, player.grenades + (chapterLoadout.bonusFrags || 0));
     if (player.throwables) player.throwables.frag = Math.min(GRENADE.maxCount * tCap, (player.throwables.frag || 0) + (chapterLoadout.bonusFrags || 0));
   } else {
-    // Scavenger progression: start with Combat Knife only; earn upgraded blades via zombie drops and guns via kills/Depot.
-    ammo.unlocked = WEAPONS.map(() => false);
-    game.meleeOnly = true;
+    // Fair onboarding matching mobile app: start Wave 1 with M9 Sidearm + Combat Knife ready.
+    // Higher-tier weapons and upgraded blades still unlock via zombie kills, drops & Depot.
+    ammo.unlocked = WEAPONS.map((_, idx) => idx === 0);
+    game.meleeOnly = false;
     game.meleeTier = 0;
+    if (viewModel.models[0]) viewModel.models[0].visible = true;
   }
   game.bmBought = new Set();
   touchUseHeld = false;
@@ -4863,10 +5063,7 @@ function startRun(atWave = 0, mods = null, challenge = null, endlessMode = false
   document.body.classList.remove('in-menu');
   document.body.classList.add('in-run');
 
-  if (game.meleeOnly) {
-    // Gleaming emergency M9 Sidearm drop 4.5m straight ahead along +Z spawn sightline
-    addPickup('weapon', new THREE.Vector3(0, 0, 24.5));
-  }
+  bossTelegraphRing.visible = false;
   updateVitalsHud();
   trackAnalyticsEvent('run_start', { mode: game.endlessMode ? 'endless' : 'standard', class_id: game.selectedClass || 'enforcer', start_wave: jumpTo || 1 });
   updateAmmoHud();
@@ -5294,20 +5491,21 @@ function grantOperatorXp(amount) {
   game.opDamageMul = res.damageMul;
   if (res.levelsGained > 0) {
     player.maxHealth += 10 * res.levelsGained;
-    player.health = Math.min(player.maxHealth, player.health + 15 * res.levelsGained);
-    const crBonus = 40 * res.levelsGained;
+    player.health = Math.min(player.maxHealth, player.health + 20 * res.levelsGained);
+    const crBonus = 50 * res.levelsGained;
     game.credits += crBonus;
     game.creditsEarned = (game.creditsEarned || 0) + crBonus;
+    awardCores(res.levelsGained);
+    game.coresEarned = (game.coresEarned || 0) + res.levelsGained;
     updateVitalsHud();
     updateEconomyHud();
-    audio.pickup();
+    audio.uiUnlock();
     const lf = el('levelFlash');
     if (lf) {
       lf.classList.remove('pulse');
-      void lf.offsetWidth;
-      lf.classList.add('pulse');
+      requestAnimationFrame(() => lf.classList.add('pulse'));
     }
-    showBanner('LEVEL UP', `OPERATOR LVL ${res.level}`, `+${10 * res.levelsGained} MAX HP · +${crBonus} CR · +${5 * res.levelsGained}% DMG`, 2200);
+    showBanner('LEVEL UP', `OPERATOR LVL ${res.level}`, `+${10 * res.levelsGained} MAX HP · +${crBonus} CR · +${res.levelsGained} CORE · +${5 * res.levelsGained}% DMG`, 2200);
   }
   updateXpHud();
 }
@@ -6051,23 +6249,23 @@ function stepSimulation(dt) {
     game.intermission -= dt;
     if (game.intermission <= 0) startWave(game.wave + 1);
   } else {
-    // Hordes: an unscripted flanking pack, from a random direction at a random
-    // moment, so a wave never arrives on a schedule you can memorise.
-    if (game.plan && game.plan.wave >= 4 && !game.plan.boss) {
+    // Flanking bonus packs: strictly capped per wave so Wave 4+ always finishes cleanly
+    const maxBonusPacks = game.wave >= 6 ? 2 : 1;
+    const remainingTotal = aliveCount() + game.spawnQueue.length;
+    if (game.plan && game.plan.wave >= 4 && !game.plan.boss && (game.hordePacksUsed || 0) < maxBonusPacks && remainingTotal > 3) {
       game.hordeTimer -= dt;
       if (game.hordeTimer <= 0) {
-        game.hordeTimer = game.wave >= 13 ? 6 + Math.random() * 6 : 11 + Math.random() * 10;
-        const room = MAX_WAVE_ENEMIES - (aliveCount() + game.spawnQueue.length);
-        const packBase = game.wave >= 13 ? 3 : 2;
-        const pack = Math.min(Math.max(0, room), packBase + Math.floor(Math.random() * 3) + Math.floor(game.wave / 8));
+        game.hordePacksUsed = (game.hordePacksUsed || 0) + 1;
+        game.hordeTimer = game.wave >= 10 ? 10 + Math.random() * 5 : 13 + Math.random() * 6;
+        const room = MAX_WAVE_ENEMIES - remainingTotal;
+        const packBase = game.wave >= 10 ? 3 : 2;
+        const pack = Math.min(Math.max(0, room), packBase + Math.floor(Math.random() * 2));
         if (pack > 0) {
           for (let i = 0; i < pack; i++) {
             game.spawnQueue.unshift({ type: rollType(game.plan), delay: HORDE_PACK_GAP, gap: HORDE_PACK_GAP, lead: true, boss: false });
           }
-          // The pack is already here, so it must not wait behind the next
-          // scheduled body: pull the spawn clock forward to deliver it now.
           game.spawnTimer = Math.min(game.spawnTimer, HORDE_PACK_GAP);
-          showBanner('HORDE INBOUND', `${pack} MORE`, 'They are flanking the relay.', 2400);
+          showBanner('HORDE INBOUND', `${pack} MORE`, 'Flanking pack on the street.', 2000);
           audio.waveAlarm(true);
         }
       }
@@ -6086,7 +6284,7 @@ function stepSimulation(dt) {
         game.spawnTimer = next ? Math.max(0.05, next.gap !== undefined ? next.gap : next.delay - entry.delay) : 0.5;
       }
     } else if (aliveCount() === 0 && !game.over) {
-      game.intermission = 6.0;
+      game.intermission = 4.5;
       const bonus = Math.round(250 * game.wave * (game.plan && game.plan.surge ? 1.5 : 1) * scoreMulFor());
       const pay = 45 * game.wave + (game.plan && game.plan.boss ? 150 : 0);
       game.score += bonus;
@@ -6147,9 +6345,20 @@ function stepSimulation(dt) {
   updatePickups(dt);
   updateDamageNumbers(dt);
   world.update(dt);
-  atmosphere.update(dt, !!world.blackout);
-  bossTelegraphs.syncBoss(game.boss);
-  bossTelegraphs.syncBarrels(world.barrels, zombies, game.elapsed || 0);
+  updateThrowArc();
+  if (game.boss && game.boss.alive && game.boss.abilityState === 'windup') {
+    const ringMap = bossTelegraphRing.userData && bossTelegraphRing.userData.bossRingColors;
+    if (ringMap && bossTelegraphRing.material && bossTelegraphRing.material.color) {
+      bossTelegraphRing.material.color.setHex(ringMap[game.boss.bossId || 'gatekeeper'] || 0xff3b4e);
+    }
+    bossTelegraphRing.visible = true;
+    bossTelegraphRing.position.set(game.boss.group.position.x, 0.06, game.boss.group.position.z);
+    const pulse = 1.0 + Math.sin(game.elapsed * 16) * 0.12;
+    bossTelegraphRing.scale.setScalar(pulse * 1.35);
+    bossTelegraphRing.material.opacity = 0.55 + Math.sin(game.elapsed * 16) * 0.25;
+  } else {
+    bossTelegraphRing.visible = false;
+  }
   // Subtle psychological dread heartbeat & boss/mutant proximity audio tells
   game._heartbeatCd = Math.max(0, (game._heartbeatCd || 0) - dt);
   game._tellAudioCd = Math.max(0, (game._tellAudioCd || 0) - dt);
@@ -6520,8 +6729,9 @@ let consecutiveFrameErrors = 0;
 let lastRenderedFrame = 0;
 function frame(now) {
   const targetFps = resolveTargetFrameCap(settings.graphics.targetFps, isTouch, isTouch && adaptiveState.activeTier < 2);
-  if (targetFps > 0 && targetFps < 120 && lastRenderedFrame > 0 && !document.hidden) {
-    const minInterval = 1000 / targetFps - 1.5;
+  // Only software-throttle when capped below 60Hz so 60/90/120Hz pace natively with zero judder
+  if (targetFps > 0 && targetFps < 55 && lastRenderedFrame > 0 && !document.hidden) {
+    const minInterval = 1000 / targetFps - 1.0;
     if (now - lastRenderedFrame < minInterval) {
       requestAnimationFrame(frame);
       return;
@@ -6558,8 +6768,9 @@ function frame(now) {
 // ---------------------------------------------------------------- menu camera
 function menuCamera(dt) {
   const t = performance.now() * 0.00012;
-  camera.position.set(Math.sin(t) * 9, 2.1 + Math.sin(t * 2) * 0.2, 26 + Math.cos(t) * 7);
-  camera.rotation.set(-0.04, Math.PI + Math.sin(t) * 0.5, 0);
+  // Centered open avenue vista toward Relay 09 tower & warm streetlamps matching mobile app
+  camera.position.set(Math.sin(t) * 2.4, 3.35 + Math.sin(t * 2) * 0.16, 25 + Math.cos(t) * 2.4);
+  camera.rotation.set(-0.08, Math.sin(t * 0.85) * 0.14, 0);
   viewModel.root.visible = false;
   if (viewModel.meleeRoot) viewModel.meleeRoot.visible = false;
 }

@@ -55,7 +55,7 @@ export function wavePlan(n) {
   // wave 14 and holds it. Late waves now feel heavier instead of asymptoting at
   // a hard wall at wave 12.
   let count;
-  if (wave === 1) count = 14;
+  if (wave === 1) count = 10;
   else if (wave === 2) count = 22;
   else if (wave === 3) count = 26;
   else count = Math.max(1, Math.min(MAX_WAVE_ENEMIES, Math.round(18 + 3.4 * (wave - 3) + 0.11 * (wave - 3) * (wave - 3))));
@@ -150,8 +150,25 @@ export function wavePlan(n) {
   // is rolled live in the game, not here.
   const horde = !boss && !surge && wave >= 6 && wave % 4 === 2;
 
+  const WAVE_THEMES = {
+    1: 'OUTBREAK',
+    2: 'FIRST RUSH',
+    3: 'GATEKEEPER SIEGE',
+    4: 'BREACH SQUAD',
+    5: 'ACID SIEGE',
+    6: 'HOWLER AMBUSH',
+    7: 'BLACKOUT HUNT',
+    8: 'IRON WALL',
+    9: 'BUTCHER RECKONING',
+    10: 'TOTAL SIEGE',
+    11: 'REDLINE PUSH',
+    12: 'FINAL EXTRACTION',
+  };
+  const theme = WAVE_THEMES[wave] || (boss ? 'APEX BOSS' : modifier !== 'none' ? modifier.toUpperCase() : 'SURGE');
+
   return {
     wave,
+    theme,
     count,
     surge,
     horde,

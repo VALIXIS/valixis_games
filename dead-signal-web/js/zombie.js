@@ -73,17 +73,13 @@ export class Zombie {
     this.headTilt = (rng() > 0.5 ? 1 : -1) * (0.16 + rng() * 0.26);
     this.brokenSide = rng() > 0.5 ? 1 : -1;
     this.variantIdx = Math.floor(rng() * 4);
-    this.deadArmSide = rng() > 0.55 ? 1 : 0; // occasional useless twisted hanging arm
     this.frenzyBlend = 0;
     this.jawChatterPhase = rng() * Math.PI * 2;
     this.twitchTimer = 0.6 + rng() * 1.9;
     this.twitch = 0;
     this.twitchDir = rng() > 0.5 ? 1 : -1;
-    this.eyeGlintLevel = 0.22;
     this.deathRoll = 0;
     this.deathPitch = -Math.PI / 2;
-    this.deathVelX = 0;
-    this.deathVelZ = 0;
     this.ranged = !!this.def.ranged;
     this.isBoss = false;
     this.bossName = '';
@@ -127,7 +123,7 @@ export class Zombie {
   build() {
     let model = (typeof assets !== 'undefined' && assets && assets.has(this.type)) ? assets.instantiate(this.type) : null;
     if (!model) {
-      model = buildZombieModel(this.type, this.def, this.variantIdx || 0);
+      model = buildZombieModel(this.type, this.def, { variantIdx: this.variantIdx });
     }
     this.group = model.group;
     this.rig = model.rig;
@@ -167,6 +163,7 @@ export class Zombie {
     if (vs) this.group.scale.set(vs.x, vs.y, vs.z);
     else this.group.scale.setScalar(this.def.scale || 1);
     this.group.visible = true;
+    this.eyeGlint = 0;
     this.moveDir.set(0, 0, 0);
     this.wanderDir.set(0, 0, 0);
     this.avoidDir.set(0, 0, 0);
@@ -233,10 +230,10 @@ export class Zombie {
         this.rig.hips.position.set(0, this.type === 'lurker' ? 0.38 : 0.9, 0);
         this.rig.hips.rotation.set(0, 0, 0);
       }
-      if (this.rig.stumps) {
-        for (const k of ['head', 'armL', 'armR', 'legL', 'legR']) {
-          if (this.rig.stumps[k]) this.rig.stumps[k].visible = false;
-        }
+      if (Array.isArray(this.rig.eyeGlints)) {
+        const base = (this.type === 'stalker' || this.type === 'screamer' || this.type === 'brute')
+          ? (this.type === 'brute' ? 0.16 : 0.11) : 0.001;
+        for (const gl of this.rig.eyeGlints) gl.scale.setScalar(base);
       }
     }
 
@@ -346,6 +343,14 @@ export class Zombie {
       }
     }
 
+    // Boss durability guard: bosses must NEVER be one-shot decapitated by a single headshot!
+    // Cap single-hit damage so players experience all 3 boss phases cleanly.
+    if (this.isBoss) {
+      const capFrac = part === 'weakpoint' ? 0.35 : 0.25;
+      const maxHit = Math.max(250, this.maxHp * capFrac);
+      effAmount = Math.min(effAmount, maxHit);
+    }
+
     const prevHp = this.hp;
     this.hp -= effAmount;
     this.hitTimer = 0.12;
@@ -358,7 +363,8 @@ export class Zombie {
     }
 
     // Locational dismemberment evaluation (Day 8)
-    if (part === 'head' && (this.hp <= 0 || amount >= 65)) {
+    // CRITICAL FIX: Never allow headshot decapitation instant-kill on bosses!
+    if (part === 'head' && !this.isBoss && (this.hp <= 0 || amount >= 65)) {
       severZombieLimb(this, 'head', hitPoint, shotDir, ctx);
       return true;
     } else if (limbId && this.limbHealth && this.limbHealth[limbId] !== undefined) {
@@ -520,7 +526,7 @@ export class Zombie {
       this.stunTimer = Math.max(0, this.stunTimer - dt);
     }
 
-    // Uncanny broken-biomechanic twitches: faster & sharper when closing inside 8.5m
+    // A body that is standing still or shuffling still twitches unpredictably.
     this.twitchTimer -= dt;
     if (this.twitchTimer <= 0) {
       const close = dist < 8.5;
@@ -529,25 +535,6 @@ export class Zombie {
       this.twitchDir = this.rng() > 0.5 ? 1 : -1;
     }
     this.twitch = Math.max(0, this.twitch - dt * 2.4);
-
-    // Flashlight-beam eye-glint reactivity (per-instance sprite scale/opacity — never mutates shared material!)
-    if (this.rig && this.rig.eyeGlints && this.rig.eyeGlints.length) {
-      let targetGlint = 0.22;
-      if (ctx.flashlightActive && ctx.camPos && ctx.camDir && playerDist < 28) {
-        const inv = 1 / Math.max(0.01, playerDist);
-        const dot = ((-toPlayer.x) * inv) * ctx.camDir.x + ((-toPlayer.z) * inv) * ctx.camDir.z;
-        if (dot > 0.86) {
-          targetGlint = 1.0 + Math.min(0.6, (dot - 0.86) * 5.0);
-        }
-      }
-      this.eyeGlintLevel += (targetGlint - (this.eyeGlintLevel || 0.22)) * Math.min(1, dt * 10);
-      for (let gi = 0; gi < this.rig.eyeGlints.length; gi++) {
-        const gs = this.rig.eyeGlints[gi];
-        if (!gs || !gs.userData) continue;
-        const baseS = gs.userData.baseSize || 0.052;
-        gs.scale.setScalar(baseS * (0.75 + this.eyeGlintLevel * 0.85));
-      }
-    }
 
     // Lurker Predatory AI & Ambush Ballistic Pounces (Day 11)
     if (this.type === 'lurker') {
@@ -1022,12 +1009,23 @@ export class Zombie {
     const isScreamer = this.type === 'screamer';
     const bs = this.brokenSide || 1;
 
-    // Proximity Frenzy: calm eerie shamble at range snaps into crazed lunge inside ~8.5m
+    // Proximity Frenzy: calm eerie shamble at range snaps into crazed lunge inside ~8.5m!
     const targetFrenzy = (this.isFrenzy || (this.state === 'chase' && dist < 8.5 && !isBloater && !isJugg)) ? 1 : 0;
     this.frenzyBlend = (this.frenzyBlend || 0) + (targetFrenzy - (this.frenzyBlend || 0)) * Math.min(1, dt * 4.5);
     const fr = this.frenzyBlend;
 
-    // Stride cadence & asymmetric broken-step wave shaping (never uniform sine marching)
+    // Per-instance flashlight eye-glint catchlight (scales cached additive sprite — zero material clones!)
+    if (Array.isArray(r.eyeGlints) && r.eyeGlints.length > 0) {
+      const baseGlint = (isStalker || isScreamer || isBrute) ? (isBrute ? 0.16 : 0.11) : 0.001;
+      const inLight = this.alive && dist < 26 && (this.state === 'chase' || this.flinch > 0 || fr > 0.25);
+      const targetGlint = inLight ? Math.max(baseGlint, (isBrute ? 0.22 : 0.13) * Math.max(0.45, 1 - dist / 30)) : baseGlint;
+      this.eyeGlint = (this.eyeGlint || baseGlint) + (targetGlint - (this.eyeGlint || baseGlint)) * Math.min(1, dt * 6);
+      for (let gi = 0; gi < r.eyeGlints.length; gi++) {
+        r.eyeGlints[gi].scale.setScalar(this.eyeGlint);
+      }
+    }
+
+    // Stride cadence & asymmetric broken-step wave shaping (NEVER pure robotic sine!)
     const ph = this.animPhase !== undefined ? this.animPhase : this.phase;
     const stepA = walking ? (Math.sin(ph) + 0.32 * Math.sin(2 * ph)) : Math.sin(ph) * 0.12;
     const stepB = walking ? (Math.sin(ph + Math.PI + 0.42) + 0.18 * Math.sin(2 * (ph + Math.PI))) : -Math.sin(ph) * 0.12;
@@ -1035,17 +1033,15 @@ export class Zombie {
     const strideOpp = bs > 0 ? stepB * this.limp : stepA;
     const jitter = Math.sin(ph * 7.3 + (this.jawChatterPhase || 0));
 
-    // Crawler Animation Override (FIXED Z polarity: -Z left outward, +Z right outward)
+    // Crawler Animation Override (Day 8)
     if (this.isCrawler) {
       this.crawlPhase = (this.crawlPhase || 0) + dt * 5.2;
       r.hips.position.y = 0.22;
       r.hips.rotation.x = 1.35;
-      r.hips.rotation.z = Math.sin(this.crawlPhase) * 0.08;
-      r.hips.rotation.y = Math.sin(this.crawlPhase * 0.5) * 0.12;
-
-      r.neck.rotation.x = -0.72;
+      r.hips.rotation.z = Math.sin(this.crawlPhase) * 0.12;
+      r.hips.rotation.y = Math.sin(this.crawlPhase * 0.5) * 0.18;
+      r.neck.rotation.x = -0.78 - this.twitch * 0.2;
       r.neck.rotation.z = this.headTilt * 0.7;
-
       if (r.armL && r.armL.shoulder && !this.dismembered.armL) {
         r.armL.shoulder.rotation.x = Math.sin(this.crawlPhase) * 0.9 - 0.55;
         r.armL.shoulder.rotation.z = -0.35;
@@ -1056,7 +1052,6 @@ export class Zombie {
         r.armR.shoulder.rotation.z = 0.35;
         r.armR.elbow.rotation.x = -0.75;
       }
-
       if (r.legL && r.legL.hip) {
         r.legL.hip.rotation.x = -0.25 + Math.sin(this.crawlPhase) * 0.08;
         if (r.legL.knee) r.legL.knee.rotation.x = 0.1;
@@ -1065,19 +1060,21 @@ export class Zombie {
         r.legR.hip.rotation.x = -0.25 - Math.sin(this.crawlPhase) * 0.08;
         if (r.legR.knee) r.legR.knee.rotation.x = 0.1;
       }
+      if (r.jaw) r.jaw.rotation.x = 0.52 + Math.abs(Math.sin(ph * 4.5)) * 0.22;
       return;
     }
 
     let attackOverlay = 0;
     if (this.state === 'attack') attackOverlay = Math.min(1, this.windup / 0.42);
-    else if (this.state === 'spit') attackOverlay = Math.min(1, this.windup / 0.62) * 0.5;
+    else if (this.state === 'spit') attackOverlay = Math.min(1, this.windup / 0.62);
     else if (this.state === 'pounce_windup') attackOverlay = Math.min(1, this.windup / 0.38) * 0.8;
     else if (this.state === 'pounce_leap') attackOverlay = 1.0;
     const attackCurve = attackOverlay * attackOverlay;
 
-    // 1. Distinct Archetype Legs (FIXED Z polarity: -Z left outward, +Z right outward)
+    // 1. Distinct Archetype Legs (Outward dragged injured foot vs driving leg!)
     if (r.legL && r.legR) {
       if (isLurker) {
+        // Insectoid wide-splayed scuttling four-point predator gait
         r.legL.hip.rotation.x = stride * 0.85;
         r.legR.hip.rotation.x = strideOpp * 0.85;
         r.legL.hip.rotation.z = -0.34;
@@ -1085,6 +1082,7 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stride) * 1.15 + 0.52;
         r.legR.knee.rotation.x = Math.max(0, -strideOpp) * 1.15 + 0.52;
       } else if (isRunner) {
+        // Frenzied high-knee piston sprint with explosive double-kick snap
         r.legL.hip.rotation.x = stepA * 0.98;
         r.legR.hip.rotation.x = stepB * 0.98;
         r.legL.hip.rotation.z = -0.04;
@@ -1092,6 +1090,7 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stepA) * 1.38;
         r.legR.knee.rotation.x = Math.max(0, -stepB) * 1.38;
       } else if (isStalker) {
+        // Long uncanny creeping strides snapping into darting dash
         const dashMul = (this.dashBurstTimer || 0) > 0 ? 1.35 : 0.88;
         r.legL.hip.rotation.x = stepA * 0.78 * dashMul;
         r.legR.hip.rotation.x = stepB * 0.78 * dashMul;
@@ -1100,6 +1099,7 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stepA) * 1.05 + 0.14;
         r.legR.knee.rotation.x = Math.max(0, -stepB) * 1.05 + 0.14;
       } else if (isBrute) {
+        // Heavy thunderous bull-stomp gait
         r.legL.hip.rotation.x = stride * 0.58;
         r.legR.hip.rotation.x = strideOpp * 0.58;
         r.legL.hip.rotation.z = -0.14;
@@ -1107,6 +1107,7 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stride) * 0.72 + 0.08;
         r.legR.knee.rotation.x = Math.max(0, -strideOpp) * 0.72 + 0.08;
       } else if (isJugg) {
+        // Stiff armored riot-march (heavy deliberate plodding)
         r.legL.hip.rotation.x = stepA * 0.5;
         r.legR.hip.rotation.x = stepB * 0.5;
         r.legL.hip.rotation.z = -0.1;
@@ -1114,6 +1115,7 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stepA) * 0.58;
         r.legR.knee.rotation.x = Math.max(0, -stepB) * 0.58;
       } else if (isBloater) {
+        // Wide clumsy rolling waddle supporting bloated mass
         r.legL.hip.rotation.x = stepA * 0.44;
         r.legR.hip.rotation.x = stepB * 0.44;
         r.legL.hip.rotation.z = -0.22;
@@ -1121,12 +1123,13 @@ export class Zombie {
         r.legL.knee.rotation.x = Math.max(0, -stepA) * 0.48 + 0.1;
         r.legR.knee.rotation.x = Math.max(0, -stepB) * 0.48 + 0.1;
       } else if (isScreamer) {
+        // Frail shaky tiptoe shamble
         r.legL.hip.rotation.x = stepA * 0.52 + jitter * 0.04;
         r.legR.hip.rotation.x = stepB * 0.52 - jitter * 0.04;
         r.legL.knee.rotation.x = Math.max(0, -stepA) * 0.78 + 0.2;
         r.legR.knee.rotation.x = Math.max(0, -stepB) * 0.78 + 0.2;
       } else {
-        // Walker: pronounced broken drag-limp (strong lunge leg + stiff outward dragged leg)
+        // Walker: pronounced broken drag-limp (strong lunge leg + stiff outward dragged dead leg!)
         r.legL.hip.rotation.x = -stride * (0.62 + fr * 0.22);
         r.legR.hip.rotation.x = -strideOpp * (0.44 + fr * 0.22);
         r.legL.hip.rotation.z = bs < 0 ? -0.11 : -0.02;
@@ -1136,9 +1139,9 @@ export class Zombie {
       }
     }
 
-    // 2. Distinct Archetype Arms (FIXED Z polarity: -Z left outward, +Z right outward)
-    const td = this.twitchDir || 1;
+    // 2. Distinct Archetype Arms (FIXED Z-axis polarity: -Z swings left outward, +Z swings right outward!)
     if (r.armL && r.armR) {
+      const td = this.twitchDir || 1;
       if (isLurker) {
         if (this.state === 'pounce_leap') {
           r.armL.shoulder.rotation.set(-1.45, 0, -0.34);
@@ -1157,6 +1160,7 @@ export class Zombie {
           r.armR.elbow.rotation.x = -0.52 + attackCurve * 0.3;
         }
       } else if (isRunner) {
+        // Wildly pumping crooked predator claws reaching forward
         r.armL.shoulder.rotation.set(-1.18 - stepA * 0.52 - attackCurve * 0.5, 0, -0.28);
         r.armR.shoulder.rotation.set(-1.12 - stepB * 0.52 - attackCurve * 0.5, 0, 0.28);
         r.armL.elbow.rotation.x = -0.38 - Math.max(0, stepA) * 0.55;
@@ -1168,35 +1172,40 @@ export class Zombie {
         r.armL.elbow.rotation.x = dash ? -0.18 : -1.05;
         r.armR.elbow.rotation.x = dash ? -0.18 : -0.82;
       } else if (isBrute) {
+        // Massive wide hanging gorilla-club arms swaying menacingly
         r.armL.shoulder.rotation.set(-0.42 - stride * 0.38 - attackCurve * 1.1, 0, -0.38);
         r.armR.shoulder.rotation.set(-0.42 + stride * 0.38 - attackCurve * 1.1, 0, 0.38);
         r.armL.elbow.rotation.x = -0.42 + attackCurve * 0.25;
         r.armR.elbow.rotation.x = -0.42 + attackCurve * 0.25;
       } else if (isJugg) {
+        // Riot guard shoulder-first posture + bull charge tuck
         const charging = (this.chargeBurst || 0) > 0;
         r.armL.shoulder.rotation.set(charging ? -0.85 : -0.68, 0, -0.32);
         r.armR.shoulder.rotation.set(charging ? -0.25 : -0.95 - attackCurve * 0.6, 0, 0.34);
         r.armL.elbow.rotation.x = -0.95;
         r.armR.elbow.rotation.x = charging ? -0.5 : -0.42;
       } else if (isBloater) {
+        // Swollen wide arms balancing distended belly
         r.armL.shoulder.rotation.set(-0.92 + stepA * 0.16 - attackCurve * 0.85, 0, -0.62);
         r.armR.shoulder.rotation.set(-0.92 + stepB * 0.16 - attackCurve * 0.85, 0, 0.62);
         r.armL.elbow.rotation.x = -0.45 + attackCurve * 0.25;
         r.armR.elbow.rotation.x = -0.45 + attackCurve * 0.25;
       } else if (isScreamer) {
+        // Convulsive trembling splayed arms
         const shriek = this.state === 'spit' ? 1 : 0;
         r.armL.shoulder.rotation.set(-0.62 + jitter * (0.09 + shriek * 0.12), 0, -0.68 - shriek * 0.32);
         r.armR.shoulder.rotation.set(-0.62 - jitter * (0.09 + shriek * 0.12), 0, 0.68 + shriek * 0.32);
         r.armL.elbow.rotation.x = -0.82 + shriek * 0.42;
         r.armR.elbow.rotation.x = -0.82 + shriek * 0.42;
       } else if (isSpitter) {
+        // Creeping hunched claws poised outward; recoil back on spit windup
         const rear = this.state === 'spit' ? Math.sin(Math.min(1, this.windup / 0.62) * Math.PI) : 0;
         r.armL.shoulder.rotation.set(-0.88 - stepA * 0.16 + rear * 0.65, 0, -0.34 - rear * 0.28);
         r.armR.shoulder.rotation.set(-0.74 - stepB * 0.16 + rear * 0.65, 0, 0.34 + rear * 0.28);
         r.armL.elbow.rotation.x = -0.62;
         r.armR.elbow.rotation.x = -0.62;
       } else {
-        // Walker: outward clawing good arm + crooked broken hanging elbow/wrist -> snapping frenzy inside 8.5m
+        // Walker: outward clawing good arm + crooked broken hanging elbow/wrist -> snapping frenzy inside 8.5m!
         const reach = -0.92 - fr * 0.56 - attackCurve * 0.65;
         r.armL.shoulder.rotation.set(reach - stride * 0.3 + this.twitch * 0.25, 0, -0.22 - Math.sin(ph * 0.7) * 0.1 - fr * 0.08);
         r.armL.elbow.rotation.x = -0.52 + fr * 0.3 - Math.sin(ph) * 0.16;
@@ -1208,13 +1217,13 @@ export class Zombie {
       }
     }
 
-    // 3. Torso / Hips: Archetype-specific weight bob, hunch, crooked hip drop & roll
-    const hipBaseY = isLurker ? 0.38 : 0.9;
+    // 3. Torso / Hips: Archetype-specific weight bob, hunch, crooked hip drop & roll!
+    const hipBaseY = isLurker ? 0.42 : 0.9;
     const bobAmp = isBrute ? 0.075 : isRunner ? 0.095 : isLurker ? 0.065 : isJugg ? 0.032 : isBloater ? 0.055 : 0.058;
     const limpDrop = (!isRunner && !isJugg && !isBloater) ? (1 - this.limp) * Math.max(0, strideOpp) * 0.072 : 0;
     r.hips.position.y = hipBaseY + (walking ? Math.max(0, stride) * bobAmp : Math.sin(ph) * 0.012) - limpDrop;
 
-    const baseLean = isRunner ? 0.52 : isLurker ? 0.76 : isBrute ? 0.30 : isJugg ? 0.22 : isBloater ? 0.16 : isStalker ? 0.42 : isScreamer ? 0.14 : 0.24;
+    const baseLean = isRunner ? 0.52 : isLurker ? 0.88 : isBrute ? 0.30 : isJugg ? 0.22 : isBloater ? 0.16 : isStalker ? 0.42 : isScreamer ? 0.14 : 0.24;
     let lean = baseLean + this.hunch * 0.65 + fr * 0.22 + (isJugg && (this.chargeBurst || 0) > 0 ? 0.32 : 0);
     if (isScreamer && this.state === 'spit') lean -= 0.42;
     if (isSpitter && this.state === 'spit') lean += this.windup < 0.48 ? -0.35 : 0.35;
@@ -1225,9 +1234,11 @@ export class Zombie {
     r.hips.rotation.z = Math.sin(ph) * rollAmp + ((!isRunner && !isJugg) ? 0.08 * bs : 0) + (isScreamer ? jitter * 0.08 : 0);
     r.hips.rotation.y = walking ? Math.sin(ph + 0.55) * yawAmp : Math.sin(ph * 0.4) * 0.03;
 
-    // 4. Head, Creepy Stare & Unhinged Jaw Chatter
+    // 4. Head, Creepy Stare & Unhinged Jaw Chatter!
     const headBaseX = -lean * 0.72;
+    const td = this.twitchDir || 1;
     if (isStalker) {
+      // Uncanny extreme sideways head-cock locked on the player
       r.neck.rotation.x = headBaseX - 0.12 - this.flinch * 0.35;
       r.neck.rotation.z = bs * 0.48 + this.twitch * 0.28 * td;
       r.neck.rotation.y = Math.sin(ph * 0.35) * 0.1 + this.twitch * 0.25 * td;
@@ -1258,8 +1269,8 @@ export class Zombie {
           // Both arms hoisted high overhead, spine arched backward in ominous tell
           r.armL.shoulder.rotation.x = -2.5 * t;
           r.armR.shoulder.rotation.x = -2.5 * t;
-          r.armL.shoulder.rotation.z = -0.35 * t;
-          r.armR.shoulder.rotation.z = 0.35 * t;
+          r.armL.shoulder.rotation.z = 0.35 * t;
+          r.armR.shoulder.rotation.z = -0.35 * t;
           r.armL.elbow.rotation.x = -0.4;
           r.armR.elbow.rotation.x = -0.4;
           r.hips.rotation.x = lean - 0.35 * t;
@@ -1289,8 +1300,8 @@ export class Zombie {
           // Reared-back chest, gaping maw, arms spread wide
           r.neck.rotation.x = -0.55 * t;
           r.hips.rotation.x = lean - 0.3 * t;
-          r.armL.shoulder.rotation.z = -0.85 * t;
-          r.armR.shoulder.rotation.z = 0.85 * t;
+          r.armL.shoulder.rotation.z = 0.85 * t;
+          r.armR.shoulder.rotation.z = -0.85 * t;
           if (r.jaw) r.jaw.rotation.x = 0.95 * t;
         } else if (currentKind === 'meat_hook') {
           // Torso angled, left arm cocked forward with coiled hook

@@ -83,11 +83,11 @@ test('3D weapon models carry attachment meshes, hand flags, and isNoCamo materia
 });
 
 test('zombies have contact AO discs, outward arm Z polarity, proximity frenzy, and ragdoll minX/maxX push-out', () => {
-  const m = buildZombieModel('walker', TYPES.walker, 0);
+  const m = buildZombieModel('walker', TYPES.walker, { variantIdx: 0 });
   assert.ok(m.group.userData.aoDisc, 'walker missing aoDisc');
   assert.ok(m.group.userData.variantScale, 'walker missing variantScale');
 
-  const l = buildZombieModel('lurker', TYPES.lurker, 0);
+  const l = buildZombieModel('lurker', TYPES.lurker, { variantIdx: 0 });
   assert.ok(l.group.userData.aoDisc, 'lurker missing aoDisc');
 
   const z = new Zombie('walker', new THREE.Vector3(0, 0, 0), () => 0.4);
