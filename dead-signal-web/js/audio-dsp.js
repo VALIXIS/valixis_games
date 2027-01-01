@@ -233,3 +233,14 @@ export class AmbientDirector {
     this.events = 0;
   }
 }
+
+/**
+ * Calibrated speaker vs headphone mix EQ & stereo width profile.
+ */
+export function computeAudioMixProfile(profile = 'speakers', danger = 0) {
+  const d = clamp(Number(danger) || 0, 0, 1);
+  if (profile === 'headphones' || profile === 'headset') {
+    return { stereoWidth: 1.0, midPresenceDb: 0.5, ambienceDuck: 1 - d * 0.25, subBassGain: 1.15 };
+  }
+  return { stereoWidth: 0.72, midPresenceDb: 2.8, ambienceDuck: 1 - d * 0.38, subBassGain: 0.85 };
+}

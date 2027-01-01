@@ -244,3 +244,16 @@ export function computeQuickRestock(credits, { needsAmmo = false, needsArmor = f
 
   return { boughtAmmo, boughtArmor, totalCost, remainingCredits: wallet };
 }
+
+/**
+ * Recommend the highest-priority affordable Depot purchase.
+ */
+export function recommendDepotItem({ credits = 0, health = 100, maxHealth = 100, armor = 0, lowAmmo = false } = {}) {
+  const w = Math.max(0, Math.floor(Number(credits) || 0));
+  if (health < maxHealth * 0.5 && w >= 60) return 'medkit';
+  if (lowAmmo && w >= 80) return 'ammo';
+  if (armor < 25 && w >= 85) return 'armor';
+  if (w >= 220) return 'sentry';
+  if (w >= 75) return 'claymore';
+  return null;
+}

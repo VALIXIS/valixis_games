@@ -40,14 +40,47 @@ export class ArmoryViewer {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.05, 10);
-    this.camera.position.set(0, 0.06, 0.96);
+    this.camera.position.set(0, 0.08, 0.94);
 
-    const hemi = new THREE.HemisphereLight(0xd8f0ff, 0x162218, 1.4);
-    const key = new THREE.DirectionalLight(0xf6fff0, 2.6);
-    key.position.set(2, 2.5, 2.5);
-    const rim = new THREE.DirectionalLight(0x9dff4d, 1.35);
-    rim.position.set(-2.2, 0.8, -1.6);
-    this.scene.add(hemi, key, rim);
+    // Procedural softbox studio PMREM environment so brushed steel & brass guns gleam realistically
+    try {
+      if (typeof document !== 'undefined' && typeof THREE.PMREMGenerator === 'function') {
+        const pmrem = new THREE.PMREMGenerator(this.renderer);
+        const envCanvas = document.createElement('canvas');
+        envCanvas.width = 128;
+        envCanvas.height = 64;
+        const ctx = envCanvas.getContext('2d');
+        const bg = ctx.createLinearGradient(0, 0, 0, 64);
+        bg.addColorStop(0.0, '#1e2c3a');
+        bg.addColorStop(0.32, '#d8e8f4');
+        bg.addColorStop(0.48, '#263236');
+        bg.addColorStop(0.75, '#465448');
+        bg.addColorStop(1.0, '#111618');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 128, 64);
+        ctx.fillStyle = 'rgba(255,250,235,0.92)';
+        ctx.fillRect(18, 6, 36, 12);
+        ctx.fillStyle = 'rgba(190,232,255,0.85)';
+        ctx.fillRect(78, 12, 34, 10);
+        const envTex = new THREE.CanvasTexture(envCanvas);
+        envTex.mapping = THREE.EquirectangularReflectionMapping;
+        envTex.colorSpace = THREE.SRGBColorSpace;
+        const envRT = pmrem.fromEquirectangular(envTex);
+        this.scene.environment = envRT.texture;
+        this.scene.environmentIntensity = 1.15;
+        envTex.dispose();
+        pmrem.dispose();
+      }
+    } catch (err) { /* ignore if PMREM unsupported */ }
+
+    const hemi = new THREE.HemisphereLight(0xe4f1ff, 0x202a24, 1.75);
+    const key = new THREE.DirectionalLight(0xfff6e8, 3.2);
+    key.position.set(2.2, 2.8, 2.6);
+    const fill = new THREE.DirectionalLight(0xb8d8ff, 1.85);
+    fill.position.set(-2.4, 1.1, 1.6);
+    const rim = new THREE.DirectionalLight(0xc8ff94, 1.6);
+    rim.position.set(-1.6, 0.9, -2.0);
+    this.scene.add(hemi, key, fill, rim);
 
     // Subtle studio turntable ring
     const ringGeo = new THREE.RingGeometry(0.32, 0.345, 48);
@@ -106,7 +139,7 @@ export class ArmoryViewer {
     // Strip first-person gloved hands & sleeve cuffs on the turntable display
     const toRemove = [];
     model.traverse((obj) => {
-      if (obj.userData && obj.userData.isHand) toRemove.push(obj);
+      if (obj.userData && (obj.userData.isHand || obj.userData.isHandPart)) toRemove.push(obj);
     });
     for (const h of toRemove) {
       if (h.parent) h.parent.remove(h);
@@ -126,17 +159,36 @@ export class ArmoryViewer {
     this.applyCamo(camoHex);
   }
 
+  setAttachment(attId = null) {
+    if (!this.currentModel) return;
+    this.currentModel.traverse((obj) => {
+      if (obj.userData && obj.userData.attachmentId) {
+        obj.visible = obj.userData.attachmentId === attId;
+      }
+    });
+  }
+
   applyCamo(camoHex) {
     this.activeCamoHex = camoHex;
     if (!this.currentModel) return;
     this.currentModel.traverse((obj) => {
-      if (obj.userData && obj.userData.isHeatPart) return;
+      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHand || obj.userData.isHandPart)) return;
       if (obj.isMesh && obj.material && obj.material.color) {
+        if (obj.material.userData && obj.material.userData.isNoCamo) return;
         if (obj.userData.armoryBaseHex === undefined) {
           obj.userData.armoryBaseHex = obj.material.color.getHex();
+          obj.userData.armoryBaseMetal = obj.material.metalness ?? 0.4;
+          obj.userData.armoryBaseRough = obj.material.roughness ?? 0.45;
           obj.material = obj.material.clone();
         }
         obj.material.color.setHex(camoHex !== null && camoHex !== undefined ? camoHex : obj.userData.armoryBaseHex);
+        if (camoHex === 0xd4af37 || camoHex === 0xe8b923) {
+          obj.material.metalness = 0.88;
+          obj.material.roughness = 0.24;
+        } else if (camoHex === null || camoHex === undefined) {
+          obj.material.metalness = obj.userData.armoryBaseMetal;
+          obj.material.roughness = obj.userData.armoryBaseRough;
+        }
       }
     });
   }

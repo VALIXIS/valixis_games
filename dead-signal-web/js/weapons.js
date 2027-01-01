@@ -117,15 +117,55 @@ export class ViewModel {
     this.lights = new THREE.Group();
     this.root.add(this.lights);
 
-    this.flashLight = new THREE.PointLight(0xffcf8a, 0, 6, 2);
+    this.flashLight = new THREE.PointLight(0xffcb78, 0, 7.5, 1.8);
     this.lights.add(this.flashLight);
 
-    this.flashMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.34, 0.34),
-      new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    this.flashMesh.rotation.z = Math.PI / 4;
-    this.lights.add(this.flashMesh);
+    // 3D multi-layered volumetric starburst muzzle flash (core + radial petals + axial jet)
+    const flashGroup = new THREE.Group();
+    const flashCoreMat = new THREE.MeshBasicMaterial({
+      color: 0xfff3d0,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const flashOuterMat = new THREE.MeshBasicMaterial({
+      color: 0xff9f3a,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const jetGeo = new THREE.ConeGeometry(0.058, 0.24, 6, 1, true);
+    jetGeo.rotateX(-Math.PI / 2);
+    jetGeo.translate(0, 0, -0.11);
+    const jetOuter = new THREE.Mesh(jetGeo, flashOuterMat);
+    const jetInnerGeo = new THREE.ConeGeometry(0.032, 0.14, 6, 1, true);
+    jetInnerGeo.rotateX(-Math.PI / 2);
+    jetInnerGeo.translate(0, 0, -0.065);
+    const jetInner = new THREE.Mesh(jetInnerGeo, flashCoreMat);
+    const petalGeo = new THREE.PlaneGeometry(0.24, 0.055);
+    const p1 = new THREE.Mesh(petalGeo, flashOuterMat);
+    const p2 = new THREE.Mesh(petalGeo, flashOuterMat);
+    p2.rotation.z = Math.PI / 2;
+    const p3 = new THREE.Mesh(petalGeo, flashCoreMat);
+    p3.scale.set(0.65, 0.65, 1);
+    p3.rotation.z = Math.PI / 4;
+    const p4 = new THREE.Mesh(petalGeo, flashCoreMat);
+    p4.scale.set(0.65, 0.65, 1);
+    p4.rotation.z = -Math.PI / 4;
+    flashGroup.add(jetOuter, jetInner, p1, p2, p3, p4);
+    flashGroup.visible = false;
+    this.flashGroup = flashGroup;
+    this.flashCoreMat = flashCoreMat;
+    this.flashOuterMat = flashOuterMat;
+    // Keep flashMesh alias mapped to core plane for compatibility
+    this.flashMesh = p3;
+    this.lights.add(flashGroup);
 
     this.flashTimer = 0;
     this.models = WEAPONS.map((def, i) => this.buildModel(def, i));
@@ -166,13 +206,18 @@ export class ViewModel {
     this.flashScale = scale;
     const active = this.models[this.index];
     const muzzle = active.userData.muzzle;
-    this.flashMesh.position.copy(muzzle);
-    this.flashMesh.position.z -= 0.05;
-    this.flashMesh.material.opacity = 0.95 * scale;
-    this.flashMesh.rotation.z = Math.random() * Math.PI;
-    this.flashMesh.scale.setScalar((0.8 + Math.random() * 0.6) * (0.55 + scale * 0.45));
+    if (this.flashGroup) {
+      this.flashGroup.position.copy(muzzle);
+      this.flashGroup.position.z -= 0.025;
+      this.flashGroup.rotation.z = Math.random() * Math.PI * 2;
+      const s = (0.78 + Math.random() * 0.45) * (0.6 + scale * 0.45);
+      this.flashGroup.scale.set(s, s, s * (0.95 + Math.random() * 0.45));
+      this.flashGroup.visible = true;
+    }
+    if (this.flashCoreMat) this.flashCoreMat.opacity = Math.min(1, 0.96 * scale);
+    if (this.flashOuterMat) this.flashOuterMat.opacity = Math.min(1, 0.8 * scale);
     this.flashLight.position.copy(muzzle);
-    this.flashLight.intensity = 14 * scale;
+    this.flashLight.intensity = 18 * scale;
     if (active.userData && active.userData.barrelGroup) {
       this.barrelSpinVel = Math.min(26, Math.max(12, this.barrelSpinVel + 9.5));
       this.barrelHeat = Math.min(1, this.barrelHeat + 0.085);
@@ -226,21 +271,41 @@ export class ViewModel {
     return this.inspectTimer > 0;
   }
 
+  /** Toggle visible 3D weapon attachment meshes matching `attId`. */
+  syncAttachments(attId) {
+    const model = this.models && this.models[this.index];
+    if (!model) return;
+    model.traverse((obj) => {
+      if (obj.userData && obj.userData.attachmentId) {
+        obj.visible = obj.userData.attachmentId === attId;
+      }
+    });
+  }
+
   /** Day 23: Apply mastery camo tint to the active weapon viewmodel. */
   applyCamo(camoColor) {
     const model = this.models && this.models[this.index];
     if (!model) return;
     model.traverse((obj) => {
-      if (obj.userData && obj.userData.isHeatPart) return;
+      if (obj.userData && (obj.userData.isHeatPart || obj.userData.isHand || obj.userData.isHandPart)) return;
       if (obj.isMesh && obj.material && obj.material.color) {
+        if (obj.material.userData && obj.material.userData.isNoCamo) return;
         if (obj.userData.baseColorHex === undefined) {
           obj.userData.baseColorHex = obj.material.color.getHex();
+          obj.userData.baseMetal = obj.material.metalness ?? 0.4;
+          obj.userData.baseRough = obj.material.roughness ?? 0.45;
           obj.material = obj.material.clone();
         }
         if (camoColor !== null && camoColor !== undefined) {
           obj.material.color.setHex(camoColor);
+          if (camoColor === 0xd4af37 || camoColor === 0xe8b923) {
+            obj.material.metalness = 0.88;
+            obj.material.roughness = 0.24;
+          }
         } else {
           obj.material.color.setHex(obj.userData.baseColorHex);
+          obj.material.metalness = obj.userData.baseMetal;
+          obj.material.roughness = obj.userData.baseRough;
         }
       }
     });
@@ -397,17 +462,25 @@ export class ViewModel {
       }
     }
 
-    // Muzzle flash decay
+    // Muzzle flash decay with dynamic 3D starburst scaling
     if (this.flashTimer > 0) {
       this.flashTimer -= dt;
       if (this.flashTimer <= 0) {
-        this.flashMesh.material.opacity = 0;
+        if (this.flashGroup) this.flashGroup.visible = false;
+        if (this.flashCoreMat) this.flashCoreMat.opacity = 0;
+        if (this.flashOuterMat) this.flashOuterMat.opacity = 0;
         this.flashLight.intensity = 0;
       } else {
         const k = this.flashTimer / 0.055;
         const scale = this.flashScale === undefined ? 1 : this.flashScale;
-        this.flashLight.intensity = 14 * scale * k;
-        this.flashMesh.material.opacity = 0.9 * scale * k;
+        if (this.flashGroup) {
+          this.flashGroup.visible = true;
+          const s = (0.7 + k * 0.65) * scale;
+          this.flashGroup.scale.set(s, s, s * (0.88 + k * 0.48));
+        }
+        this.flashLight.intensity = 18 * scale * k;
+        if (this.flashCoreMat) this.flashCoreMat.opacity = Math.min(1, 0.96 * scale * k);
+        if (this.flashOuterMat) this.flashOuterMat.opacity = Math.min(1, 0.78 * scale * k);
       }
     }
   }

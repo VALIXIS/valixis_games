@@ -67,3 +67,20 @@ export const BESTIARY_ENTRIES = [
   { id: 'howler', name: 'THE HOWLER', threat: 'BOSS', hp: 2600, weakpoint: 'HEAD / CHARGE STUN', note: 'Act II Screamer. Bait its charge into barriers for a 3s stun.' },
   { id: 'butcher', name: 'THE BUTCHER', threat: 'BOSS', hp: 3200, weakpoint: 'REAR / HEAD', note: 'Act III Heavy Cleaver. Circle out of its 160-degree forward slash.' },
 ];
+
+/**
+ * Compute operator Career Rank title & tier from total kills & bosses.
+ */
+export function computeCareerRank(kills = 0, bosses = 0) {
+  const score = Math.max(0, Number(kills) || 0) + Math.max(0, Number(bosses) || 0) * 50;
+  if (score >= 2500) return { title: 'APEX SURVIVOR', tier: 5 };
+  if (score >= 1000) return { title: 'NIGHT STALKER', tier: 4 };
+  if (score >= 400) return { title: 'WARDEN', tier: 3 };
+  if (score >= 100) return { title: 'SENTINEL', tier: 2 };
+  return { title: 'ROOKIE', tier: 1 };
+}
+
+export function getBestiaryWeaknessTip(id) {
+  const hit = BESTIARY_ENTRIES.find((e) => e.id === id);
+  return hit ? `${hit.weakpoint} — ${hit.note}` : 'Aim for the head.';
+}

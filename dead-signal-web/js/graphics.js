@@ -113,8 +113,8 @@ export function detectSystemConfig(env = {}) {
     recommendedResolutionScale = 0.85;
     recommendedTargetFps = isTouch ? 45 : 60;
   } else if (isTouch) {
-    recommendedTier = cores >= 6 && (!memoryGb || memoryGb >= 6) ? 1 : 0;
-    recommendedResolutionScale = recommendedTier >= 1 ? 0.9 : 0.8;
+    recommendedTier = cores >= 6 && (!memoryGb || memoryGb >= 6) ? 2 : 0;
+    recommendedResolutionScale = recommendedTier >= 2 ? 1.0 : 0.85;
   } else if (discreteGpu && cores >= 6 && (!memoryGb || memoryGb >= 8)) {
     recommendedTier = 3;
     recommendedResolutionScale = 1.0;
@@ -167,12 +167,13 @@ export function resolveRenderProfile({
   const tier = QUALITY_TIERS[tierIndex];
 
   const baseDpr = Math.max(1, Number(devicePixelRatio) || 1);
-  const tierCap = isTouch ? Math.min(1.5, tier.ratio) : tier.ratio;
+  // Cap mobile fill-rate conservatively so phones stay crisp without dropping below 60 FPS
+  const tierCap = isTouch ? Math.min(1.3, tier.ratio) : tier.ratio;
   const clampedDpr = Math.min(baseDpr, tierCap);
   const scaleMul = cfg.autoOptimize ? Math.max(0.6, Math.min(1.0, dynamicScale)) : 1.0;
   const pixelRatio = Math.max(0.5, Math.min(2.25, clampedDpr * cfg.resolutionScale * scaleMul));
 
-  let shadowsEnabled = !isTouch && tier.shadows;
+  let shadowsEnabled = tier.shadows;
   let shadowMapSize = tier.shadow;
   if (cfg.shadows === 'off') {
     shadowsEnabled = false;
@@ -188,7 +189,7 @@ export function resolveRenderProfile({
     shadowMapSize = 2048;
   }
 
-  let gradeEnabled = tier.grade && !isTouch;
+  let gradeEnabled = tier.grade;
   if (cfg.postFx === 'on') gradeEnabled = true;
   else if (cfg.postFx === 'off') gradeEnabled = false;
 
@@ -284,4 +285,13 @@ export function stepAdaptivePerformance(state, rawDt, { gfx, maxTier = QUALITY_T
 
   state.highHeadroomStreak = 0;
   return { changed: false, reason: 'steady', fps };
+}
+
+/**
+ * Resolve effective frame-rate target with mobile thermal guard.
+ */
+export function resolveTargetFrameCap(targetFps = 60, isTouch = false, thermalThrottled = false) {
+  const fps = Math.max(30, Math.min(240, Number(targetFps) || 60));
+  if (isTouch && thermalThrottled) return Math.min(60, fps);
+  return fps;
 }

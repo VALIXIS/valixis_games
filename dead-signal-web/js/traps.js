@@ -520,3 +520,20 @@ export class TrapManager {
     this.barbedWires = [];
   }
 }
+
+/**
+ * Pure placement preview helper for trap ghost rendering.
+ */
+export function computeTrapPlacementPreview(pos = { x: 0, y: 0, z: 0 }, yaw = 0, trapType = 'claymore') {
+  const cfg = TRAP_CONFIG[trapType] || TRAP_CONFIG.claymore;
+  const px = (pos.x || 0) - Math.sin(yaw) * 1.4;
+  const pz = (pos.z || 0) - Math.cos(yaw) * 1.4;
+  return {
+    trapType,
+    x: px,
+    y: pos.y || 0.05,
+    z: pz,
+    range: cfg.range || 2.2,
+    arcRad: cfg.triggerAngle || cfg.trackingArc || Math.PI,
+  };
+}

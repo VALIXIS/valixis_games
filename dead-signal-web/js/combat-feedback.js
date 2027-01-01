@@ -65,3 +65,22 @@ export function resolveHapticCue(event, { weaponId = '', slug = false, head = fa
       return { tier: 'light', minIntervalMs: 28 };
   }
 }
+
+/**
+ * Compute calibrated camera kick & ADS dampening profile per weapon class.
+ */
+export function computeWeaponKickProfile(weaponId = 'pistol', ads = false) {
+  const adsMul = ads ? 0.68 : 1.0;
+  switch (weaponId) {
+    case 'shotgun':
+      return { pitchKick: 0.042 * adsMul, rollKick: 0.018 * adsMul, fovDip: ads ? 6 : 2.5 };
+    case 'rifle':
+      return { pitchKick: 0.032 * adsMul, rollKick: 0.014 * adsMul, fovDip: ads ? 14 : 2.0 };
+    case 'ripper':
+      return { pitchKick: 0.014 * adsMul, rollKick: 0.011 * adsMul, fovDip: ads ? 5 : 1.2 };
+    case 'smg':
+      return { pitchKick: 0.011 * adsMul, rollKick: 0.007 * adsMul, fovDip: ads ? 5 : 1.0 };
+    default:
+      return { pitchKick: 0.018 * adsMul, rollKick: 0.008 * adsMul, fovDip: ads ? 5 : 1.0 };
+  }
+}

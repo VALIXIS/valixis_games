@@ -229,6 +229,7 @@ export const SURVIVOR_CLASSES = {
     healMul: 1,
     lowHpRegen: 0,
     throwableCapMul: 1,
+    sidearmHex: 0x525c68,
   },
   recon: {
     id: 'recon',
@@ -243,6 +244,7 @@ export const SURVIVOR_CLASSES = {
     healMul: 1,
     lowHpRegen: 0,
     throwableCapMul: 1,
+    sidearmHex: 0x2a313a,
   },
   medic: {
     id: 'medic',
@@ -257,6 +259,7 @@ export const SURVIVOR_CLASSES = {
     healMul: 1.5,
     lowHpRegen: 2.5,
     throwableCapMul: 2,
+    sidearmHex: 0x465848,
   },
 };
 

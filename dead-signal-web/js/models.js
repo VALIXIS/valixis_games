@@ -807,7 +807,26 @@ export function buildZombieModel(typeKey, def, variantIdx = 0) {
   const group = new THREE.Group();
   // Subtle non-uniform human-corpse variety while preserving hit-zone alignment
   const hJitter = 1 + ((variantIdx % 3) - 1) * (typeKey === 'walker' ? 0.035 : 0.015);
-  group.scale.set(def.scale, def.scale * hJitter, def.scale);
+  const wJitter = 1 + (((variantIdx + 1) % 3) - 1) * (typeKey === 'walker' ? 0.03 : 0.01);
+  group.scale.set(def.scale * wJitter, def.scale * hJitter, def.scale * wJitter);
+  group.userData.variantScale = { x: def.scale * wJitter, y: def.scale * hJitter, z: def.scale * wJitter };
+
+  // Grounded contact ambient occlusion blob under every zombie so they feel planted on wet asphalt
+  const aoGeo = propGeo('zombieAoDisc', () => new THREE.PlaneGeometry(1.15, 1.15));
+  const aoMat = propMat('zombieAoMat', () => new THREE.MeshBasicMaterial({
+    map: radialTexture('rgba(0,0,0,0.62)', 'rgba(0,0,0,0)'),
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  }));
+  const aoDisc = new THREE.Mesh(aoGeo, aoMat);
+  aoDisc.rotation.x = -Math.PI / 2;
+  aoDisc.position.y = 0.025;
+  aoDisc.scale.setScalar(bulky ? 1.28 : 0.96);
+  group.add(aoDisc);
+  group.userData.aoDisc = aoDisc;
 
   const hips = new THREE.Group();
   hips.position.y = 0.9;
@@ -1044,8 +1063,20 @@ export function buildZombieModel(typeKey, def, variantIdx = 0) {
     const sacGlow = glowSprite(0x98b842, bloater ? 0.95 : 0.52, bloater ? 0.28 : 0.22);
     sacGlow.position.set(0, 0.36, -0.2);
     hips.add(sacGlow);
+    if (spitter) {
+      const throatAcid = part(g.sac, M.acid, 0, 0.56, 0.145);
+      throatAcid.scale.set(0.68, 0.58, 0.62);
+      throatAcid.userData.part = 'upperTorso';
+      hips.add(throatAcid);
+      extraHits.push(throatAcid);
+    }
     if (bloater) {
-      // Asymmetric bloated pustule blisters tucked tightly into torso (no neon bike wheels!)
+      // Front abdomen blister cluster + asymmetric flank pustule blisters tucked into torso
+      const frontBlister = part(g.sac, M.acid, 0.04, 0.24, 0.22);
+      frontBlister.scale.set(0.95, 0.85, 0.72);
+      frontBlister.userData.part = 'lowerTorso';
+      hips.add(frontBlister);
+      extraHits.push(frontBlister);
       const sideL = part(g.sac, M.acid, -0.19, 0.24, 0.04);
       sideL.scale.set(0.72, 0.95, 0.72);
       sideL.userData.part = 'lowerTorso';
@@ -2078,16 +2109,57 @@ export function buildTree(rng) {
 
 // ---------------------------------------------------------------- weapons
 
+function metalBumpTex() {
+  return cached('bmetal_bump', () => canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 2) {
+      const v = 110 + ((y * 17) % 36);
+      ctx.fillStyle = `rgb(${v},${v},${v})`;
+      ctx.fillRect(0, y, s, 1);
+    }
+    for (let i = 0; i < 40; i++) {
+      ctx.strokeStyle = i % 2 === 0 ? 'rgba(220,220,220,0.28)' : 'rgba(40,40,40,0.28)';
+      ctx.lineWidth = 1;
+      const x = (i * 29) % s;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x + 8, s);
+      ctx.stroke();
+    }
+  }, { linear: true }));
+}
+
+function polymerBumpTex() {
+  return cached('kpoly_bump', () => canvasTexture(128, (ctx, s) => {
+    ctx.fillStyle = '#686868';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 6) {
+      for (let x = 0; x < s; x += 6) {
+        ctx.fillStyle = '#d8d8d8';
+        ctx.fillRect(x, y, 3, 3);
+        ctx.fillStyle = '#242424';
+        ctx.fillRect(x + 3, y + 3, 2, 2);
+      }
+    }
+  }, { linear: true }));
+}
+
 const gunMats = {
-  steel: new THREE.MeshStandardMaterial({ color: 0xffffff, map: brushedMetalTex('#737e88'), roughness: 0.34, metalness: 0.72 }),
-  dark: new THREE.MeshStandardMaterial({ color: 0xffffff, map: brushedMetalTex('#394048'), roughness: 0.54, metalness: 0.5 }),
-  polymer: new THREE.MeshStandardMaterial({ color: 0xffffff, map: knurledPolymerTex('#28302c'), roughness: 0.84, metalness: 0.08 }),
-  glove: new THREE.MeshStandardMaterial({ color: 0xffffff, map: knurledPolymerTex('#3c3e36'), roughness: 0.92, metalness: 0.04 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0xffffff, map: brushedMetalTex('#9aa8b6'), bumpMap: metalBumpTex(), bumpScale: 0.009, roughness: 0.24, metalness: 0.86, envMapIntensity: 1.5 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0xffffff, map: brushedMetalTex('#4d5662'), bumpMap: metalBumpTex(), bumpScale: 0.007, roughness: 0.36, metalness: 0.68, envMapIntensity: 1.25 }),
+  chrome: new THREE.MeshStandardMaterial({ color: 0xd8e2ec, roughness: 0.14, metalness: 0.94, envMapIntensity: 1.75 }),
+  brass: new THREE.MeshStandardMaterial({ color: 0xdfb152, roughness: 0.22, metalness: 0.9, envMapIntensity: 1.65 }),
+  polymer: new THREE.MeshStandardMaterial({ color: 0xffffff, map: knurledPolymerTex('#323b38'), bumpMap: polymerBumpTex(), bumpScale: 0.016, roughness: 0.72, metalness: 0.12, envMapIntensity: 0.85 }),
+  glove: new THREE.MeshStandardMaterial({ color: 0xffffff, map: knurledPolymerTex('#3c3e36'), bumpMap: polymerBumpTex(), bumpScale: 0.012, roughness: 0.88, metalness: 0.05 }),
   bore: new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 1 }),
-  reticle: new THREE.MeshStandardMaterial({ color: 0xff5533, emissive: 0xff2a12, emissiveIntensity: 2.2, toneMapped: false }),
-  scopeLens: new THREE.MeshStandardMaterial({ color: 0x1b3a4a, emissive: 0x3fa0c8, emissiveIntensity: 0.95, roughness: 0.1, metalness: 0.45 }),
-  glow: new THREE.MeshStandardMaterial({ color: 0xb6ff74, emissive: 0x86f02a, emissiveIntensity: 1.5, roughness: 0.35, toneMapped: false }),
+  reticle: new THREE.MeshStandardMaterial({ color: 0xff5533, emissive: 0xff2a12, emissiveIntensity: 2.6, toneMapped: false }),
+  scopeLens: new THREE.MeshStandardMaterial({ color: 0x1e5c78, emissive: 0x4fc0ea, emissiveIntensity: 1.2, roughness: 0.05, metalness: 0.72, envMapIntensity: 2.0 }),
+  glow: new THREE.MeshStandardMaterial({ color: 0xb6ff74, emissive: 0x86f02a, emissiveIntensity: 1.65, roughness: 0.3, toneMapped: false }),
 };
+for (const k of ['glove', 'bore', 'reticle', 'scopeLens', 'glow', 'brass']) {
+  gunMats[k].userData = { isNoCamo: true };
+}
 
 function bx(w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -2118,6 +2190,7 @@ function glovedHand(g, gripY, gripZ, side = 1, tilt = 0) {
 
   const hand = new THREE.Group();
   hand.userData.isHand = true;
+  hand.userData.isHandPart = true;
   const palm = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.064, 0.044), gloveDark);
   palm.position.set(side * 0.024, gripY + 0.008, gripZ + 0.008);
   palm.rotation.set(0.14 + tilt, 0, side * 0.12);
@@ -2186,23 +2259,35 @@ function buildPistol() {
   g.add(slideGroup);
   g.userData.slideGroup = slideGroup;
 
+  // Toggleable Red Dot micro-reflex attachment ('reddot')
+  const reddotGrp = new THREE.Group();
+  reddotGrp.userData.attachmentId = 'reddot';
+  reddotGrp.visible = false;
+  reddotGrp.add(bx(0.028, 0.018, 0.042, M.dark, 0, 0.048, -0.02));
+  reddotGrp.add(bx(0.024, 0.016, 0.004, M.chrome, 0, 0.062, -0.036));
+  const reddotDot = new THREE.Mesh(new THREE.SphereGeometry(0.003, 6, 5), M.reticle);
+  reddotDot.position.set(0, 0.062, -0.032);
+  reddotGrp.add(reddotDot);
+  slideGroup.add(reddotGrp);
+
   // Fixed barrel muzzle & bore (revealed when slide locks back).
   g.add(cyl(0.0105, 0.0105, 0.014, M.dark, 0, 0.012, -0.174, Math.PI / 2));
   g.add(cyl(0.0075, 0.0075, 0.006, M.bore, 0, 0.012, -0.178, Math.PI / 2));
 
-  // Frame, trigger guard, trigger, hammer.
-  g.add(bx(0.03, 0.026, 0.12, M.dark, 0, -0.014, -0.03));
+  // Frame, beavertail, trigger guard, trigger, hammer (sealed seamlessly to grip).
+  g.add(bx(0.031, 0.028, 0.155, M.dark, 0, -0.014, -0.012));
+  g.add(bx(0.03, 0.02, 0.036, M.dark, 0, -0.004, 0.048, -0.22));
   const guard = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.0045, 6, 14, Math.PI * 1.25), M.dark);
   guard.position.set(0, -0.04, -0.03);
   guard.rotation.set(Math.PI / 2, 0, Math.PI * 0.9);
   g.add(guard);
   g.add(bx(0.007, 0.022, 0.006, M.steel, 0, -0.04, -0.028, 0.18));
-  g.add(bx(0.011, 0.017, 0.012, M.steel, 0, 0.02, 0.045, -0.35));
+  g.add(bx(0.011, 0.018, 0.014, M.chrome, 0, 0.018, 0.036, -0.35));
 
-  // Grip: raked back, with side panels and a magwell base.
-  g.add(bx(0.031, 0.1, 0.042, M.polymer, 0, -0.078, 0.032, -0.17));
-  g.add(bx(0.033, 0.092, 0.03, M.polymer, 0, -0.08, 0.03, -0.17));
-  g.add(bx(0.036, 0.012, 0.05, M.dark, 0, -0.128, 0.045, -0.17));
+  // Grip: raked back, with side panels, solid upper tang, and chrome magwell base.
+  g.add(bx(0.031, 0.118, 0.044, M.polymer, 0, -0.068, 0.032, -0.17));
+  g.add(bx(0.033, 0.096, 0.03, M.polymer, 0, -0.072, 0.03, -0.17));
+  g.add(bx(0.036, 0.012, 0.05, M.chrome, 0, -0.126, 0.042, -0.17));
 
   glovedHand(g, -0.08, 0.03, 1, 0);
 
@@ -2214,9 +2299,14 @@ function buildSmg() {
   const M = gunMats;
   const g = new THREE.Group();
 
-  // Receiver with a tapered top cover.
+  // Receiver with a tapered top cover, Picatinny rail notches & ejection port.
   g.add(bx(0.052, 0.075, 0.3, M.steel, 0, 0.005, -0.08));
   g.add(bx(0.044, 0.026, 0.3, M.dark, 0, 0.05, -0.08));
+  for (let i = 0; i < 8; i++) {
+    g.add(bx(0.046, 0.006, 0.008, M.chrome, 0, 0.065, -0.19 + i * 0.028));
+  }
+  g.add(bx(0.008, 0.018, 0.052, M.chrome, 0.025, 0.016, -0.085));
+  g.add(bx(0.006, 0.011, 0.03, M.brass, 0.027, 0.016, -0.085));
   g.add(bx(0.05, 0.03, 0.1, M.polymer, 0, -0.03, 0.04));
 
   // Barrel shroud with vent slots.
@@ -2235,6 +2325,10 @@ function buildSmg() {
 
   // Magazine, forward grip, stock.
   g.add(bx(0.036, 0.16, 0.054, M.polymer, 0, -0.11, -0.06));
+  const extMag = bx(0.038, 0.095, 0.056, M.chrome, 0, -0.22, -0.06);
+  extMag.userData.attachmentId = 'exttube';
+  extMag.visible = false;
+  g.add(extMag);
   g.add(bx(0.026, 0.1, 0.03, M.polymer, 0, -0.07, -0.22, 0.25));
   g.add(bx(0.03, 0.05, 0.14, M.polymer, 0, 0.0, 0.16));
   g.add(bx(0.036, 0.062, 0.05, M.polymer, 0, -0.028, 0.06, -0.15));
@@ -2255,8 +2349,13 @@ function buildShotgun() {
   const M = gunMats;
   const g = new THREE.Group();
 
-  // Receiver and long barrel.
+  // Receiver, chrome ejection port + brass shell peek, and long barrel.
   g.add(bx(0.06, 0.085, 0.26, M.dark, 0, 0.005, -0.06));
+  g.add(bx(0.008, 0.02, 0.064, M.chrome, 0.029, 0.018, -0.06));
+  g.add(bx(0.006, 0.013, 0.044, M.brass, 0.031, 0.018, -0.06));
+  for (let i = 0; i < 4; i++) {
+    g.add(cyl(0.008, 0.008, 0.042, M.brass, -0.034, 0.006, -0.02 - i * 0.024, 0, 0, 0, 8));
+  }
   g.add(cyl(0.017, 0.017, 0.5, M.steel, 0, 0.026, -0.42, Math.PI / 2, 0, 0, 14));
   g.add(cyl(0.022, 0.022, 0.3, M.dark, 0, -0.006, -0.32, Math.PI / 2, 0, 0, 12));
 
@@ -2274,6 +2373,10 @@ function buildShotgun() {
   bead.position.set(0, 0.045, -0.62);
   g.add(bead);
   g.add(cyl(0.02, 0.02, 0.02, M.steel, 0, 0.026, -0.665, Math.PI / 2));
+  const chokeTube = cyl(0.022, 0.022, 0.065, M.chrome, 0, 0.026, -0.695, Math.PI / 2, 0, 0, 12);
+  chokeTube.userData.attachmentId = 'choke';
+  chokeTube.visible = false;
+  g.add(chokeTube);
 
   // Stock and grip.
   g.add(bx(0.048, 0.09, 0.2, M.polymer, 0, -0.005, 0.16, 0.06));
@@ -2291,10 +2394,12 @@ function buildRifle() {
   const M = gunMats;
   const g = new THREE.Group();
 
-  // Receiver with a flat top rail & reciprocating bolt.
+  // Receiver with a flat top rail, chrome ejection port & reciprocating bolt.
   g.add(bx(0.05, 0.072, 0.36, M.steel, 0, 0.006, -0.1));
+  g.add(bx(0.008, 0.018, 0.062, M.chrome, 0.024, 0.018, -0.08));
+  g.add(bx(0.006, 0.011, 0.038, M.brass, 0.026, 0.018, -0.08));
   const rifleBolt = new THREE.Group();
-  rifleBolt.add(bx(0.016, 0.016, 0.065, M.dark, 0.026, 0.018, -0.08));
+  rifleBolt.add(bx(0.016, 0.016, 0.065, M.chrome, 0.026, 0.018, -0.08));
   g.add(rifleBolt);
   g.userData.slideGroup = rifleBolt;
   g.add(bx(0.044, 0.016, 0.36, M.dark, 0, 0.049, -0.1));
@@ -2309,6 +2414,10 @@ function buildRifle() {
     g.add(cyl(0.0275, 0.0275, 0.008, M.dark, 0, 0.012, -0.29 - i * 0.036, Math.PI / 2, 0, 0, 12));
   }
   g.add(cyl(0.021, 0.019, 0.07, M.dark, 0, 0.012, -0.71, Math.PI / 2, 0, 0, 12));
+  const compBrake = bx(0.034, 0.032, 0.065, M.chrome, 0, 0.012, -0.725);
+  compBrake.userData.attachmentId = 'compensator';
+  compBrake.visible = false;
+  g.add(compBrake);
   g.add(cyl(0.008, 0.008, 0.012, M.bore, 0, 0.012, -0.748, Math.PI / 2));
 
   // Scope: tube, both bells, mounts, glowing glass.
@@ -2342,6 +2451,8 @@ function buildRifle() {
 
   glovedHand(g, -0.075, 0.075, 1, 0);
   const support = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.16, 4, 10), M.glove);
+  support.userData.isHand = true;
+  support.userData.isHandPart = true;
   support.position.set(-0.03, -0.055, -0.34);
   support.rotation.set(0.35, 0, -0.5);
   g.add(support);
@@ -2361,6 +2472,22 @@ function buildLurkerModel(def) {
   const scale = def.scale || 0.86;
   const group = new THREE.Group();
   group.scale.setScalar(scale);
+  group.userData.variantScale = { x: scale, y: scale, z: scale };
+  const aoGeo = propGeo('zombieAoDisc', () => new THREE.PlaneGeometry(1.15, 1.15));
+  const aoMat = propMat('zombieAoMat', () => new THREE.MeshBasicMaterial({
+    map: radialTexture('rgba(0,0,0,0.62)', 'rgba(0,0,0,0)'),
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  }));
+  const aoDisc = new THREE.Mesh(aoGeo, aoMat);
+  aoDisc.rotation.x = -Math.PI / 2;
+  aoDisc.position.y = 0.025;
+  aoDisc.scale.setScalar(0.92);
+  group.add(aoDisc);
+  group.userData.aoDisc = aoDisc;
 
   const hips = new THREE.Group();
   hips.position.y = 0.38;
@@ -2518,9 +2645,15 @@ function buildLmg() {
   const M = gunMats;
   const g = new THREE.Group();
 
-  // Boxy receiver and top cover with a carry handle.
+  // Boxy receiver, Picatinny rail notches, exposed brass belt links & top cover carry handle.
   g.add(bx(0.075, 0.095, 0.34, M.dark, 0, 0.005, -0.06));
   g.add(bx(0.06, 0.03, 0.3, M.steel, 0, 0.068, -0.06));
+  for (let i = 0; i < 6; i++) {
+    g.add(bx(0.056, 0.007, 0.008, M.chrome, 0, 0.085, -0.18 + i * 0.032));
+  }
+  for (let i = 0; i < 4; i++) {
+    g.add(cyl(0.0055, 0.0055, 0.032, M.brass, 0.044, -0.028 - i * 0.015, -0.05, Math.PI / 2, 0, 0, 7));
+  }
   for (const s of [-1, 1]) {
     g.add(bx(0.01, 0.03, 0.02, M.steel, s * 0.03, 0.092, -0.1));
   }

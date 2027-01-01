@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import {
   buildCar, buildApc, buildLamp, buildDumpster, buildBarrier, buildTree,
   buildTransformerBox, buildPropaneTank,
-  glowSprite, PROP_GEO, PROP_MAT
+  glowSprite, lightCone, PROP_GEO, PROP_MAT
 } from './models.js';
 import { createTransformerBox, createPropaneTank } from './hazards.js';
 
@@ -72,39 +72,64 @@ function asphaltTexture(rng) {
 }
 
 function asphaltPbrMaps(rng) {
-  const roughnessMap = canvasTexture(256, (ctx, s) => {
-    ctx.fillStyle = '#d4d4d4';
+  const roughnessMap = canvasTexture(512, (ctx, s) => {
+    ctx.fillStyle = '#dcdcdc';
     ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 1200; i++) {
-      const v = 175 + Math.floor(rng() * 60);
+    for (let i = 0; i < 3200; i++) {
+      const v = 165 + Math.floor(rng() * 72);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(rng() * s, rng() * s, 2, 2);
     }
-    // Wet rain puddles (dark = glossy specular reflection)
-    for (let p = 0; p < 8; p++) {
+    // Wet rain puddles & tire-track gloss (dark = mirror-like specular reflection of moon & streetlamps)
+    for (let p = 0; p < 14; p++) {
       const px = rng() * s;
       const py = rng() * s;
-      const rx = 20 + rng() * 44;
-      const ry = 14 + rng() * 32;
-      const grad = ctx.createRadialGradient(px, py, 2, px, py, Math.max(rx, ry));
-      grad.addColorStop(0, 'rgba(32,32,32,0.95)');
-      grad.addColorStop(0.65, 'rgba(64,64,64,0.8)');
-      grad.addColorStop(1, 'rgba(210,210,210,0)');
+      const rx = 34 + rng() * 88;
+      const ry = 22 + rng() * 62;
+      const grad = ctx.createRadialGradient(px, py, 3, px, py, Math.max(rx, ry));
+      grad.addColorStop(0, 'rgba(18,18,18,0.96)');
+      grad.addColorStop(0.55, 'rgba(42,42,42,0.88)');
+      grad.addColorStop(0.82, 'rgba(110,110,110,0.45)');
+      grad.addColorStop(1, 'rgba(220,220,220,0)');
       ctx.fillStyle = grad;
       ctx.beginPath();
       ctx.ellipse(px, py, rx, ry, rng() * 3, 0, 6.3);
       ctx.fill();
     }
+    // Damp tire-rut strips catching specular sheen down the lane
+    for (const tx of [s * 0.28, s * 0.36, s * 0.64, s * 0.72]) {
+      const g = ctx.createLinearGradient(tx - 16, 0, tx + 16, 0);
+      g.addColorStop(0, 'rgba(200,200,200,0)');
+      g.addColorStop(0.5, 'rgba(65,65,65,0.42)');
+      g.addColorStop(1, 'rgba(200,200,200,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(tx - 16, 0, 32, s);
+    }
   }, 8);
   roughnessMap.colorSpace = THREE.NoColorSpace;
 
-  const bumpMap = canvasTexture(256, (ctx, s) => {
+  const bumpMap = canvasTexture(512, (ctx, s) => {
     ctx.fillStyle = '#808080';
     ctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < 2400; i++) {
-      const v = 90 + Math.floor(rng() * 75);
+    for (let i = 0; i < 6000; i++) {
+      const v = 86 + Math.floor(rng() * 82);
       ctx.fillStyle = `rgb(${v},${v},${v})`;
       ctx.fillRect(rng() * s, rng() * s, 1 + rng() * 2, 1 + rng() * 2);
+    }
+    // Deep recessed asphalt cracks for crisp grazing light micro-AO
+    for (let c = 0; c < 18; c++) {
+      ctx.strokeStyle = 'rgba(24,24,24,0.85)';
+      ctx.lineWidth = 1.2 + rng() * 1.8;
+      ctx.beginPath();
+      let x = rng() * s;
+      let y = rng() * s;
+      ctx.moveTo(x, y);
+      for (let k = 0; k < 5; k++) {
+        x += (rng() - 0.5) * 90;
+        y += (rng() - 0.5) * 90;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
     }
   }, 8);
   bumpMap.colorSpace = THREE.NoColorSpace;
@@ -979,18 +1004,13 @@ export function buildWorld(scene) {
   const strobeBlue = glowSprite(0x3a8bff, 2.2, 0.65);
   strobeBlue.position.set(-7.2, 1.68, -17.9);
   scene.add(strobeBlue);
+  const subwayBeacon = glowSprite(0x3dffb8, 3.6, 0.35);
+  subwayBeacon.position.set(14.5, 2.6, -24.0);
+  scene.add(subwayBeacon);
 
   // ---------- street lamps (key lights centered around spawn & main combat avenue!) ----------
   const lampLights = [];
-  const lampConeGeo = new THREE.ConeGeometry(2.8, 5.8, 12, 1, true);
-  const lampConeMat = new THREE.MeshBasicMaterial({
-    color: 0xffd296,
-    transparent: true,
-    opacity: 0.055,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
+  const volumetricCones = [];
   const litCorridorZ = new Set([-40, -14, 14, 40]);
   for (const z of [-96, -68, -40, -14, 14, 40, 68, 96]) {
     for (const side of [-1, 1]) {
@@ -1000,16 +1020,40 @@ export function buildWorld(scene) {
       trackProp(lamp, lamp.position.x, z, { radius: 0.6 });
       addCollider(lamp.position.x, z, 0.4, 0.4, 6.4, { material: 'metal', penetrable: false });
       if (litCorridorZ.has(z) && ((side === -1 && (z === 14 || z === -40)) || (side === 1 && (z === -14 || z === 40)))) {
-        const light = new THREE.PointLight(0xffcb8c, 36, 38, 1.45);
+        const light = new THREE.PointLight(0xffcb8c, 38, 40, 1.42);
         light.position.set(lamp.position.x + side * -1.3, 6.0, z);
         scene.add(light);
         lampLights.push(light);
-        const cone = new THREE.Mesh(lampConeGeo, lampConeMat);
-        cone.position.set(light.position.x, 3.05, z);
+        // Volumetric Fresnel-softened god-ray cone under streetlamp
+        const cone = lightCone(0xffca88, 3.6, 6.2, 0.14);
+        cone.position.set(light.position.x, 6.05, z);
         scene.add(cone);
+        volumetricCones.push(cone);
       }
     }
   }
+
+  // ---------- Atmospheric moonlight & relay-tower god rays ----------
+  const godRays = [];
+  const moonRaySpots = [
+    [-22, 34, -26, 0.22, -0.34, 7.2, 38, 0.05],
+    [16, 36, -6, 0.2, -0.32, 6.4, 40, 0.045],
+    [-14, 34, 24, 0.24, -0.33, 6.8, 38, 0.042],
+    [22, 36, 42, 0.2, -0.32, 7.0, 40, 0.038],
+  ];
+  for (const [gx, gy, gz, rx, rz, rad, h, inten] of moonRaySpots) {
+    const shaft = lightCone(0x9fd0ff, rad, h, inten);
+    shaft.position.set(gx, gy, gz);
+    shaft.rotation.set(rx, 0, rz);
+    scene.add(shaft);
+    godRays.push(shaft);
+  }
+  // Emerald volumetric relay-tower sweep beam cutting through the night fog
+  const towerBeam = lightCone(0x3dff9a, 14, 58, 0.06);
+  towerBeam.position.set(0, 26, -72);
+  towerBeam.rotation.set(1.18, 0, 0.22);
+  scene.add(towerBeam);
+  godRays.push(towerBeam);
   // Glowing moon disc & atmospheric halo in the night sky
   const moonDisc = new THREE.Mesh(
     new THREE.CircleGeometry(6.5, 24),
@@ -1276,22 +1320,60 @@ export function buildWorld(scene) {
     spawnPoints.push(new THREE.Vector3((rng() - 0.5) * 6 + 48, 0, z));
   }
 
-  // ---------- blood decals ----------
-  const decalGeo = new THREE.CircleGeometry(1, 10);
-  const decalMat = new THREE.MeshBasicMaterial({ color: 0x30060a, transparent: true, opacity: 0.5, depthWrite: false });
-  const decalPool = [];
-  const MAX_DECALS = 48;
-  function addDecal(x, z, size) {
-    if (decalPool.length >= MAX_DECALS) {
-      const oldest = decalPool.shift();
-      scene.remove(oldest);
+  // ---------- blood decals (zero-allocation ring pool with organic glossy blood-pool texture) ----------
+  const decalTex = canvasTexture(128, (ctx, s) => {
+    ctx.clearRect(0, 0, s, s);
+    const dRng = makeRng(9091);
+    const g = ctx.createRadialGradient(s / 2, s / 2, 4, s / 2, s / 2, s * 0.44);
+    g.addColorStop(0.0, 'rgba(64, 4, 8, 0.94)');
+    g.addColorStop(0.55, 'rgba(48, 4, 8, 0.84)');
+    g.addColorStop(0.85, 'rgba(34, 3, 6, 0.48)');
+    g.addColorStop(1.0, 'rgba(28, 2, 4, 0.0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(s / 2, s / 2, s * 0.36, s * 0.32, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 18; i++) {
+      const ang = dRng() * Math.PI * 2;
+      const dist = s * (0.18 + dRng() * 0.24);
+      const r = 3 + dRng() * 10;
+      ctx.fillStyle = `rgba(${42 + Math.floor(dRng() * 34)}, 4, 7, ${0.5 + dRng() * 0.42})`;
+      ctx.beginPath();
+      ctx.ellipse(s / 2 + Math.cos(ang) * dist, s / 2 + Math.sin(ang) * dist, r, r * (0.5 + dRng() * 0.6), ang, 0, Math.PI * 2);
+      ctx.fill();
     }
+  }, 1);
+  decalTex.wrapS = decalTex.wrapT = THREE.ClampToEdgeWrapping;
+  const decalGeo = new THREE.PlaneGeometry(2.0, 2.0);
+  const decalMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: decalTex,
+    transparent: true,
+    opacity: 0.92,
+    roughness: 0.14,
+    metalness: 0.18,
+    envMapIntensity: 1.4,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const MAX_DECALS = 48;
+  const decalPool = [];
+  let decalCursor = 0;
+  for (let i = 0; i < MAX_DECALS; i++) {
     const d = new THREE.Mesh(decalGeo, decalMat);
     d.rotation.x = -Math.PI / 2;
-    d.scale.setScalar(size);
-    d.position.set(x, 0.021 + Math.random() * 0.004, z);
+    d.visible = false;
     scene.add(d);
     decalPool.push(d);
+  }
+  function addDecal(x, z, size) {
+    const d = decalPool[decalCursor];
+    decalCursor = (decalCursor + 1) % MAX_DECALS;
+    d.scale.setScalar(size);
+    d.rotation.z = Math.random() * Math.PI * 2;
+    d.position.set(x, 0.021 + (decalCursor % 6) * 0.0007, z);
+    d.visible = true;
   }
 
   // ---------- updaters ----------
@@ -1299,16 +1381,21 @@ export function buildWorld(scene) {
   let blackout = false;
   updaters.push((dt) => {
     t += dt;
-    // Relay beacon strobe & radar sweep
+    // Relay beacon strobe, volumetric sweep & radar sweep
     beaconMat.emissiveIntensity = 2.4 + Math.sin(t * 2.6) * 1.6;
     beaconLight.intensity = 12 + Math.sin(t * 2.6) * 7;
     beaconGlow.material.opacity = 0.5 + Math.sin(t * 2.6) * 0.2;
     radarPivot.rotation.y += dt * 0.85;
+    if (towerBeam.material && towerBeam.material.uniforms && towerBeam.material.uniforms.uIntensity) {
+      towerBeam.rotation.y = t * 0.42;
+      towerBeam.material.uniforms.uIntensity.value = blackout ? 0.032 : 0.056 + Math.sin(t * 2.6) * 0.015;
+    }
 
     // Quarantine cruiser emergency lightbar
     const pulse = Math.sin(t * 9.5);
     strobeRed.material.opacity = blackout ? 0.12 : (pulse > 0 ? 0.78 : 0.12);
     strobeBlue.material.opacity = blackout ? 0.12 : (pulse <= 0 ? 0.78 : 0.12);
+    subwayBeacon.material.opacity = (blackout ? 0.45 : 0.25) + Math.abs(Math.sin(t * 2.2)) * 0.28;
 
     // Transmission rings rotation and emissive pulse
     pulseRings.forEach((ring, idx) => {
@@ -1369,7 +1456,13 @@ export function buildWorld(scene) {
       const maxLights = fxScale <= 0 ? 1 : fxScale <= 0.5 ? 2 : lampLights.length;
       lampLights.forEach((light, i) => {
         light.visible = i < maxLights;
-        light.intensity = blackout ? 0 : (fxScale <= 0 ? 44 : 36);
+        light.intensity = blackout ? 0 : (fxScale <= 0 ? 44 : 38);
+      });
+      volumetricCones.forEach((cone, i) => {
+        cone.visible = !blackout && fxScale > 0 && i < maxLights;
+      });
+      godRays.forEach((shaft) => {
+        shaft.visible = fxScale > 0;
       });
     },
     setRainIntensity(rain01 = 1) {

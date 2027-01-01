@@ -664,3 +664,119 @@ body.paused #comboHud, body.in-menu #comboHud, body.shopping #comboHud { opacity
   }
   body.tutorial-active .radio-hud { opacity: 0 !important; pointer-events: none; }
 }
+
+/* ================================================================
+   App-parity combat feedback & HUD polish (web-tuned)
+   ================================================================ */
+#killPop {
+  position: fixed;
+  left: 50%;
+  top: calc(50% + 48px);
+  transform: translate(-50%, 6px) scale(0.92);
+  z-index: 25;
+  pointer-events: none;
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(8, 12, 10, 0.76);
+  border: 1px solid rgba(157, 255, 77, 0.45);
+  color: #dcffb8;
+  font: 700 10px/1 var(--mono);
+  letter-spacing: 1.4px;
+  opacity: 0;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  white-space: nowrap;
+}
+#killPop.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+#killPop.head { border-color: rgba(255, 209, 102, 0.85); color: #ffe08a; }
+#killPop.boss { border-color: rgba(255, 77, 94, 0.9); color: #ff9fa8; font-size: 11px; }
+
+#levelFlash {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  opacity: 0;
+  box-shadow: inset 0 0 96px rgba(255, 209, 102, 0.52);
+}
+#levelFlash.pulse { animation: dsLvlPulse 0.85s ease-out forwards; }
+@keyframes dsLvlPulse {
+  0% { opacity: 0.95; }
+  100% { opacity: 0; }
+}
+
+#meleeSlash {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 190px;
+  height: 190px;
+  margin: -95px 0 0 -95px;
+  border-radius: 50%;
+  border-top: 4px solid rgba(255, 224, 138, 0.92);
+  border-right: 2px solid rgba(255, 168, 76, 0.48);
+  pointer-events: none;
+  z-index: 23;
+  opacity: 0;
+  transform: rotate(-55deg) scale(0.8);
+}
+#meleeSlash.slash { animation: dsMeleeSlash 0.22s ease-out forwards; }
+@keyframes dsMeleeSlash {
+  0% { opacity: 0.95; transform: rotate(-72deg) scale(0.76); }
+  55% { opacity: 0.72; transform: rotate(12deg) scale(1.06); }
+  100% { opacity: 0; transform: rotate(48deg) scale(1.16); }
+}
+
+.threat-edge {
+  position: fixed;
+  pointer-events: none;
+  z-index: 21;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+.threat-edge.show { opacity: 0.85; }
+.threat-edge.left {
+  left: 0; top: 18%; bottom: 18%; width: 44px;
+  background: linear-gradient(90deg, rgba(255, 56, 72, 0.34), transparent);
+}
+.threat-edge.right {
+  right: 0; top: 18%; bottom: 18%; width: 44px;
+  background: linear-gradient(270deg, rgba(255, 56, 72, 0.34), transparent);
+}
+.threat-edge.back {
+  left: 16%; right: 16%; bottom: 0; height: 46px;
+  background: linear-gradient(0deg, rgba(255, 56, 72, 0.38), transparent);
+}
+
+#hazardVig {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 0.16s ease;
+  box-shadow: inset 0 0 110px rgba(157, 255, 61, 0.55);
+}
+#hazardVig[data-kind="gas"] { box-shadow: inset 0 0 110px rgba(190, 210, 72, 0.52); }
+#hazardVig[data-kind="shock"] { box-shadow: inset 0 0 110px rgba(90, 210, 255, 0.58); }
+
+.ammo-low {
+  color: #ff5b5b !important;
+  animation: dsAmmoPulse 0.72s ease-in-out infinite alternate;
+}
+@keyframes dsAmmoPulse {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+.shop-item.recommended {
+  border-color: rgba(157, 255, 77, 0.8) !important;
+  box-shadow: 0 0 16px rgba(157, 255, 77, 0.22);
+}
+.shop-item.recommended .shop-level::after {
+  content: ' · REC';
+  color: var(--acid);
+}
+body.touch-mode #throwableHint,
+body.touch-mode #trapHint {
+  display: none !important;
+}

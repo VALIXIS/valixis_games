@@ -192,8 +192,14 @@ export class ArterialSprayPool {
 
   initPool() {
     if (!this.scene || typeof THREE === 'undefined') return;
-    const bloodMat = new THREE.MeshBasicMaterial({ color: 0x8a0b12 });
-    const dropGeo = new THREE.BoxGeometry(0.045, 0.08, 0.045);
+    const bloodMat = new THREE.MeshStandardMaterial({
+      color: 0x8f0910,
+      roughness: 0.12,
+      metalness: 0.25,
+      emissive: 0x260204,
+      emissiveIntensity: 0.35,
+    });
+    const dropGeo = new THREE.CapsuleGeometry(0.016, 0.055, 3, 5);
 
     for (let i = 0; i < this.maxSprays; i++) {
       const mesh = new THREE.Mesh(dropGeo, bloodMat);
@@ -259,6 +265,12 @@ export class ArterialSprayPool {
         continue;
       }
       d.mesh.position.copy(d.pos);
+      // Orient glistening droplet along velocity arc for realistic arterial spray
+      const speedSq = d.vel.lengthSq();
+      if (speedSq > 0.04) {
+        d.mesh.lookAt(d.pos.x + d.vel.x, d.pos.y + d.vel.y, d.pos.z + d.vel.z);
+        d.mesh.rotateX(Math.PI / 2);
+      }
     }
   }
 
@@ -336,7 +348,7 @@ export function severZombieLimb(zombie, limbId, hitPoint = null, shotDir = null,
 
     // Fatal blow
     if (zombie.alive) {
-      zombie.die(ctx, 'head');
+      zombie.die(ctx, 'head', shotDir);
     }
 
     return { limbId, severed: true, fatal: true, crawler: false };
@@ -422,8 +434,8 @@ export function convertToCrawler(zombie) {
 }
 
 /**
- * Ragdoll curb collision settlement.
- * Clamps death roll/pitch to prevent street curb clipping and freezes physics upon landing.
+ * Ragdoll curb collision settlement with directional knockback momentum,
+ * floor-impact bounce, limp limb splay, and subtle final death twitch.
  */
 export function settleRagdollDeath(zombie, dt, colliders = []) {
   if (zombie.alive) return;
@@ -431,27 +443,65 @@ export function settleRagdollDeath(zombie, dt, colliders = []) {
   zombie.deadTimer += dt;
   const fallProgress = Math.min(1.0, zombie.deadTimer / 0.55);
 
-  // Once the body has fallen (t >= 0.55s), freeze orientation to prevent jitter
+  // Hide contact AO shadow disc once body sinks under asphalt
+  const aoDisc = zombie.group && zombie.group.userData && zombie.group.userData.aoDisc;
+  if (aoDisc) {
+    aoDisc.visible = zombie.deadTimer < 2.6;
+  }
+
+  // Once the body has fallen (t >= 0.55s), freeze orientation with subtle final death twitch
   if (fallProgress >= 1.0) {
     zombie.ragdollSettled = true;
+    const settleAge = zombie.deadTimer - 0.55;
+    if (settleAge < 0.32 && zombie.rig) {
+      const twitch = Math.sin(settleAge * 46) * Math.exp(-settleAge * 11) * 0.14;
+      if (zombie.rig.armL && zombie.rig.armL.shoulder && zombie.rig.armL.shoulder.rotation) zombie.rig.armL.shoulder.rotation.z = -0.35 + twitch;
+      if (zombie.rig.armR && zombie.rig.armR.shoulder && zombie.rig.armR.shoulder.rotation) zombie.rig.armR.shoulder.rotation.z = 0.35 - twitch * 0.8;
+    }
     // Sinking through the road after 2.4 seconds
     zombie.group.position.y = -Math.max(0, zombie.deadTimer - 2.4) * 0.45;
     return;
   }
 
-  // Smooth ease-out fall
-  const t = 1 - Math.pow(1 - fallProgress, 3);
+  // Directional knockback slide with friction during fall
+  if (zombie.deathVelX || zombie.deathVelZ) {
+    const damp = Math.exp(-6.5 * dt);
+    zombie.group.position.x += zombie.deathVelX * dt;
+    zombie.group.position.z += zombie.deathVelZ * dt;
+    zombie.deathVelX *= damp;
+    zombie.deathVelZ *= damp;
+  }
+
+  // Smooth ease-out fall with subtle floor bounce at impact
+  const baseT = 1 - Math.pow(1 - fallProgress, 3);
+  const bounce = fallProgress > 0.72 ? Math.sin(((fallProgress - 0.72) / 0.28) * Math.PI) * 0.065 : 0;
+  const t = Math.max(0, baseT - bounce);
   zombie.group.rotation.x = zombie.deathPitch * t;
   zombie.group.rotation.z = zombie.deathRoll * t;
 
-  // Ensure body position does not penetrate colliders
+  // Limp ragdoll arm & head splay as corpse drops
+  if (zombie.rig) {
+    if (zombie.rig.armL && zombie.rig.armL.shoulder && zombie.rig.armL.shoulder.rotation) {
+      zombie.rig.armL.shoulder.rotation.z = -0.42 * t;
+      zombie.rig.armL.shoulder.rotation.x = 0.48 * t;
+    }
+    if (zombie.rig.armR && zombie.rig.armR.shoulder && zombie.rig.armR.shoulder.rotation) {
+      zombie.rig.armR.shoulder.rotation.z = 0.46 * t;
+      zombie.rig.armR.shoulder.rotation.x = 0.35 * t;
+    }
+    if (zombie.rig.head && zombie.rig.head.rotation) {
+      zombie.rig.head.rotation.x = -0.26 * t;
+    }
+  }
+
+  // Ensure body position does not penetrate colliders (supports both minX/maxX and x/hx shapes)
   if (colliders && colliders.length) {
     const pos = zombie.group.position;
     for (const c of colliders) {
-      const minX = c.x - c.hx;
-      const maxX = c.x + c.hx;
-      const minZ = c.z - c.hz;
-      const maxZ = c.z + c.hz;
+      const minX = c.minX !== undefined ? c.minX : (c.x - c.hx);
+      const maxX = c.maxX !== undefined ? c.maxX : (c.x + c.hx);
+      const minZ = c.minZ !== undefined ? c.minZ : (c.z - c.hz);
+      const maxZ = c.maxZ !== undefined ? c.maxZ : (c.z + c.hz);
 
       // Distance to box
       const cx = Math.max(minX, Math.min(maxX, pos.x));
@@ -461,13 +511,28 @@ export function settleRagdollDeath(zombie, dt, colliders = []) {
       const d2 = dx * dx + dz * dz;
       const r = zombie.radius || 0.4;
 
-      if (d2 < r * r && d2 > 1e-6) {
-        const d = Math.sqrt(d2);
-        const push = r - d;
-        pos.x += (dx / d) * push;
-        pos.z += (dz / d) * push;
+      if (d2 < r * r) {
+        if (d2 > 1e-6) {
+          const d = Math.sqrt(d2);
+          const push = r - d;
+          pos.x += (dx / d) * push;
+          pos.z += (dz / d) * push;
+        } else {
+          // Exactly on box surface/interior: push out along nearest horizontal face
+          const dl = Math.abs(pos.x - minX);
+          const dr = Math.abs(maxX - pos.x);
+          const dt2 = Math.abs(pos.z - minZ);
+          const db = Math.abs(maxZ - pos.z);
+          const m = Math.min(dl, dr, dt2, db);
+          if (m === dl) pos.x = minX - r;
+          else if (m === dr) pos.x = maxX + r;
+          else if (m === dt2) pos.z = minZ - r;
+          else pos.z = maxZ + r;
+        }
         // Dampen death roll away from collider normal
         zombie.deathRoll *= 0.5;
+        zombie.deathVelX = (zombie.deathVelX || 0) * -0.25;
+        zombie.deathVelZ = (zombie.deathVelZ || 0) * -0.25;
       }
     }
   }

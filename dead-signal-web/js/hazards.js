@@ -875,3 +875,30 @@ export function updateBarrelDebris(debrisList, dt, scene = null) {
     }
   }
 }
+
+/**
+ * Compute proximity danger intensity (0..1) and dominant hazard type near `pos`.
+ */
+export function computeHazardDangerLevel({ acidPuddles = [], gasClouds = [], electrifiedPuddles = [] } = {}, pos = { x: 0, z: 0 }) {
+  let maxLevel = 0;
+  let kind = null;
+  const check = (list, tag, pad) => {
+    for (let i = 0; i < list.length; i++) {
+      const h = list[i];
+      if (!h || h.active === false || !h.pos) continue;
+      const r = (h.radius || 2.0) + pad;
+      const d = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z);
+      if (d < r) {
+        const lvl = Math.max(0, Math.min(1, 1 - d / r));
+        if (lvl > maxLevel) {
+          maxLevel = lvl;
+          kind = tag;
+        }
+      }
+    }
+  };
+  check(electrifiedPuddles, 'shock', 1.6);
+  check(acidPuddles, 'acid', 1.2);
+  check(gasClouds, 'gas', 1.0);
+  return { level: maxLevel, kind };
+}

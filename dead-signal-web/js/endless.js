@@ -67,3 +67,19 @@ export function extractionRewards(score = 0, cores = 0, accepted = false) {
     cores: accepted ? c * 2 : c,
   };
 }
+
+/**
+ * Act V Rooftop Extraction (Waves 13-15) & Endless Mutator Descriptor.
+ */
+export const ACT_V_EVAC_WAVES = [13, 14, 15];
+export function computeEvacWavePlan(wave = 13) {
+  const w = Math.max(13, Math.round(Number(wave) || 13));
+  const labels = ['SIGNAL OVERLOAD', 'APEX SWARM', 'FINAL EXTRACTION'];
+  const idx = (w - 13) % labels.length;
+  return {
+    wave: w,
+    phaseName: labels[idx],
+    chopperBeaconActive: w >= 15,
+    intensityMul: 1 + (w - 12) * 0.12,
+  };
+}

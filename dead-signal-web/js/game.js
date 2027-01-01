@@ -10,6 +10,7 @@ import {
   resolveRenderProfile,
   createAdaptiveState,
   stepAdaptivePerformance,
+  resolveTargetFrameCap,
 } from './graphics.js';
 import {
   readPersistent,
@@ -28,25 +29,25 @@ import { WEAPONS, ViewModel } from './weapons.js';
 import { NavGrid, computeHordeSteering } from './nav.js';
 import { wavePlan, rollType, MAX_WAVE_ENEMIES, expectedMix, SURVIVAL_TARGET_WAVE, VICTORY_CORE_BONUS } from './waves.js';
 import { bossFor, MELEE_TIERS, MELEE_KNOCKBACK, ARMOR_MAX, ARMOR_ABSORB, GRENADE, ALT_FIRE, ATTACHMENTS, SURVIVOR_CLASSES, RUN_PERKS, rollPerkChoices, computeMovementSpeed, applyVampireHeal, KILL_WEAPON_UNLOCKS, xpNeededForLevel, applyOperatorXp } from './data.js';
-import { SHOP_ITEMS, SHOP_SECTIONS, itemCost, itemMaxed, TECH_TREE, TECH_BRANCHES, techCost, techLevel, techModifiers, MASTERY_MILESTONES, masteryForKills, canAfford, rollBlackMarketDeals, computeQuickRestock } from './shop.js';
+import { SHOP_ITEMS, SHOP_SECTIONS, itemCost, itemMaxed, TECH_TREE, TECH_BRANCHES, techCost, techLevel, techModifiers, MASTERY_MILESTONES, masteryForKills, canAfford, rollBlackMarketDeals, computeQuickRestock, recommendDepotItem } from './shop.js';
 import { challengeFor, markChallengeDone, clearedCount, utcDayKey, EXTREME_MUTATIONS, finalizeContractScore } from './challenges.js';
 import { recordRun, noteContractClear, loadCareer, activeStreak, techLevels, awardCores, buyTech, coreBalance, recordWeaponKill, weaponKillsFor, normaliseBest, careerStorageBlocked, recordEnemyKill, noteNightmareWave, unlockAchievementId, setEquippedCamo, setEquippedReticle, wipeCareerData, importCareerSnapshot } from './career.js';
-import { ACHIEVEMENTS, BESTIARY_ENTRIES, buildAchievementStats, evaluateNewAchievements } from './achievements.js';
+import { ACHIEVEMENTS, BESTIARY_ENTRIES, buildAchievementStats, evaluateNewAchievements, computeCareerRank } from './achievements.js';
 import { ArmoryViewer, weaponDisplayStats } from './armory-viewer.js';
 import { DIFFICULTIES, isDifficultyUnlocked, resolveDifficultyModifiers } from './difficulty.js';
-import { computeDamageArcAngle, selectHitstopDuration, computeArmorBreakAlert } from './combat-feedback.js';
+import { computeDamageArcAngle, selectHitstopDuration, computeArmorBreakAlert, computeWeaponKickProfile } from './combat-feedback.js';
 import { renderRadarCanvas } from './radar.js';
 import { renderScoreCardCanvas } from './share-card.js';
 import { collectLoreEntry, getNextUncollectedLoreForWave, renderCodexHtml, claimDailySurvivorReward, DAILY_REWARDS } from './story-ui.js';
 import { showConfirmDialog, dismissConfirmDialog, pushGameToast, upgradeSelectToPills, upgradeCheckboxToToggle, encodeSaveBackup, decodeSaveBackup } from './ui-shell.js';
 import { ladderFor, recordLadder, seedForKey, rankBadgeFor } from './ladder.js';
-import { endlessEffects, quarantineEscalation, clampZombieHp, extractionRewards } from './endless.js';
+import { endlessEffects, quarantineEscalation, clampZombieHp, extractionRewards, computeEvacWavePlan } from './endless.js';
 import { storyBeatForWave, rollWaveMission, advanceMission, bossKillRadio, RADIO_CAST, STORY_ACTS, chapterForWave, chapterStarterLoadout } from './missions.js';
 import { AudioEngine } from './audio.js';
 import { AtmosphereDirector } from './atmosphere.js';
 import { BossTelegraphSystem } from './boss-telegraphs.js';
 import { CombatFxSystem, shouldTriggerLensBlood } from './fx-combat.js';
-import { computeSpatialAudio } from './audio-dsp.js';
+import { computeSpatialAudio, computeAudioMixProfile } from './audio-dsp.js';
 import {
   sampleCircularSpread,
   rayWorldAll,
@@ -968,6 +969,7 @@ function updateTracers(dt) {
 
 // ---------------------------------------------------------------- shell casings
 const brassGeo = new THREE.CylinderGeometry(0.0085, 0.0085, 0.032, 6);
+const rifleBrassGeo = new THREE.CylinderGeometry(0.009, 0.009, 0.054, 6);
 const brassMat = new THREE.MeshStandardMaterial({ color: 0xe3bd54, roughness: 0.28, metalness: 0.85 });
 const shellGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.052, 8);
 const shellMat = new THREE.MeshStandardMaterial({ color: 0xb82424, roughness: 0.55, metalness: 0.2 });
@@ -994,8 +996,9 @@ function spawnCasing(weaponId, muzzlePos, aimDir) {
   const c = casings[casingCursor];
   casingCursor = (casingCursor + 1) % casings.length;
   const isShell = weaponId === 'shotgun';
+  const isLong = weaponId === 'rifle' || weaponId === 'ripper';
   c.kind = isShell ? 'shell' : 'brass';
-  c.mesh.geometry = isShell ? shellGeo : brassGeo;
+  c.mesh.geometry = isShell ? shellGeo : (isLong ? rifleBrassGeo : brassGeo);
   c.mesh.material = isShell ? shellMat : brassMat;
 
   tmpCasingRight.crossVectors(aimDir, camera.up);
@@ -1897,6 +1900,7 @@ function selectWeapon(index, strict = false) {
   ammo.steadyTimer = 0;
   ammo.bipodTimer = 0;
   viewModel.select(next);
+  if (typeof viewModel.syncAttachments === 'function') viewModel.syncAttachments(attachmentFor(next));
   tutorialActionFlags.swapped = true;
   applyWeaponMastery(next);
   audio.weaponSwap();
@@ -1908,7 +1912,12 @@ function applyWeaponMastery(weaponIndex = ammo.weapon) {
   if (!def) return;
   const kills = weaponKillsFor(def.id);
   const mastery = masteryForKills(kills);
-  viewModel.applyCamo(mastery.camoColor);
+  const cls = SURVIVOR_CLASSES[game.selectedClass || 'enforcer'];
+  const camo = mastery.camoColor !== null && mastery.camoColor !== undefined
+    ? mastery.camoColor
+    : (weaponIndex === 0 && cls && cls.sidearmHex ? cls.sidearmHex : null);
+  viewModel.applyCamo(camo);
+  if (typeof viewModel.syncAttachments === 'function') viewModel.syncAttachments(attachmentFor(weaponIndex));
   if (hud.cross) hud.cross.dataset.reticle = mastery.reticle || 'default';
 }
 
@@ -1977,6 +1986,8 @@ function fireRound(opts = {}) {
   audio.shot(slug ? 'shotgun' : def.sound);
   viewModel.flash(settings.reduceFlash ? 0.35 : 1);
   viewModel.recoil(def.recoil * weaponRecoilMul() * (slug ? 1.4 : 1));
+  const kickProf = computeWeaponKickProfile(def.id, player.ads);
+  camera.rotation.z += (Math.random() - 0.5) * kickProf.rollKick;
   if (def.id === 'lmg' || def.id === 'ripper') {
     viewModel.barrelHeat = Math.min(1, (viewModel.barrelHeat || 0) + 0.08);
   }
@@ -2215,6 +2226,12 @@ function swingMelee() {
   ammo.meleeCooldown = melee.cooldown * combo.cooldownMul;
 
   viewModel.swing(combo.step);
+  const slashEl = el('meleeSlash');
+  if (slashEl) {
+    slashEl.classList.remove('slash');
+    void slashEl.offsetWidth;
+    slashEl.classList.add('slash');
+  }
   tutorialActionFlags.swung = true;
   audio.melee();
 
@@ -3320,6 +3337,7 @@ function startWave(n) {
 
   game.plan = plan;
   game.wave = plan.wave;
+  game.evacPlan = plan.wave >= 13 ? computeEvacWavePlan(plan.wave) : null;
   game.speedScale = plan.speedScale * (mods.enemySpeedMul || 1);
   game.damageScale = plan.damageScale;
 
@@ -3820,7 +3838,14 @@ function onZombieKilled(zombie, head) {
       showHint('VAMPIRE +4 HP', 800);
     }
   }
-  grantOperatorXp(25 + (head ? 15 : 0) + (zombie.isBoss ? 250 : 0));
+  const xpGain = 25 + (head ? 15 : 0) + (zombie.isBoss ? 250 : 0);
+  grantOperatorXp(xpGain);
+  showKillPop(
+    zombie.isBoss ? `BOSS +${xpGain} XP · +${payout} CR`
+      : head ? `HEADSHOT +${xpGain} XP · +${payout} CR`
+        : `+${xpGain} XP · +${payout} CR`,
+    zombie.isBoss ? 'boss' : head ? 'head' : 'normal',
+  );
   recordMissionEvent({
     type: 'kill',
     melee: game._killSource === 'melee',
@@ -4020,6 +4045,7 @@ function updatePickups(dt) {
         if (drop.attachment) {
           const pick = drop.attachment;
           ammo.attachment[pick.gun] = pick.id;
+          if (typeof viewModel.syncAttachments === 'function') viewModel.syncAttachments(attachmentFor());
           showBanner('ATTACHMENT FOUND', pick.name,
             `${WEAPONS[pick.gun].name} \u00b7 ${pick.desc}`, 3200);
           updateAmmoHud();
@@ -4412,6 +4438,11 @@ function updateAmmoHud() {
     hud.ammoReserve.textContent = def.reserveMax === Infinity ? '\u221e' : String(ammo.reserve[ammo.weapon]);
   }
   hud.ammoPanel.classList.toggle('reloading', ammo.reloading);
+  if (hud.ammoMag) {
+    const loaded = ammo.weapon >= 0 ? totalLoaded(ammo, ammo.weapon) : 0;
+    const isLow = !!game.running && !game.meleeOnly && ammo.weapon >= 0 && def && loaded <= Math.max(1, Math.ceil((def.magSize || 1) * 0.25));
+    hud.ammoMag.classList.toggle('ammo-low', isLow);
+  }
   const activeTh = player.activeThrowable || 'frag';
   const thCount = player.throwables ? (player.throwables[activeTh] || 0) : player.grenades;
   player.grenades = thCount;
@@ -4551,6 +4582,35 @@ function updateHudTick(dt) {
       const total = reloadTimeFor(def);
       const pct = total > 0 ? Math.max(0, Math.min(1, 1 - ammo.reloadTimer / total)) : 0;
       hud.reloadFill.style.width = `${pct * 100}%`;
+    }
+    const teL = el('threatEdgeL'), teR = el('threatEdgeR'), teB = el('threatEdgeB');
+    if (teL || teR || teB) {
+      let showL = false, showR = false, showB = false;
+      if (game.running && !game.paused && !game.over && !game.shopOpen) {
+        const px = player.pos.x, pz = player.pos.z;
+        for (let i = 0; i < zombies.length; i++) {
+          const z = zombies[i];
+          if (!z || !z.alive || !z.group) continue;
+          const dx = z.group.position.x - px, dz = z.group.position.z - pz;
+          if (dx * dx + dz * dz > 36) continue;
+          const ang = computeDamageArcAngle(z.group.position, player.pos, player.yaw).deg;
+          if (Math.abs(ang) > 125) showB = true;
+          else if (ang <= -45) showL = true;
+          else if (ang >= 45) showR = true;
+          if (showL && showR && showB) break;
+        }
+      }
+      if (teL) teL.classList.toggle('show', showL);
+      if (teR) teR.classList.toggle('show', showR);
+      if (teB) teB.classList.toggle('show', showB);
+    }
+    const hazEl = el('hazardVig');
+    if (hazEl && typeof computeHazardDangerLevel === 'function') {
+      const hz = game.running && !game.paused && !game.over
+        ? computeHazardDangerLevel({ acidPuddles, gasClouds, electrifiedPuddles: [] }, player.pos)
+        : { level: 0, kind: null };
+      hazEl.style.opacity = hz.level > 0.05 ? String(Math.min(0.65, hz.level * 0.68)) : '0';
+      if (hz.kind) hazEl.dataset.kind = hz.kind;
     }
     // Adrenaline Flow Combo bar (visible at 2+ consecutive kills within 4.5s)
     const comboHud = el('comboHud');
@@ -5213,6 +5273,19 @@ function updateXpHud() {
   if (fillEl) fillEl.style.width = `${Math.min(100, (xp / Math.max(1, need)) * 100).toFixed(1)}%`;
 }
 
+let killPopTimer = null;
+function showKillPop(text, variant = 'normal') {
+  const node = el('killPop');
+  if (!node) return;
+  node.textContent = text;
+  node.className = `show ${variant}`;
+  if (killPopTimer) clearTimeout(killPopTimer);
+  killPopTimer = setTimeout(() => {
+    node.className = '';
+    killPopTimer = null;
+  }, variant === 'boss' ? 1400 : 880);
+}
+
 function grantOperatorXp(amount) {
   if (!game.running || game.over) return;
   const res = applyOperatorXp({ level: game.opLevel || 1, xp: game.opXp || 0 }, amount);
@@ -5228,6 +5301,12 @@ function grantOperatorXp(amount) {
     updateVitalsHud();
     updateEconomyHud();
     audio.pickup();
+    const lf = el('levelFlash');
+    if (lf) {
+      lf.classList.remove('pulse');
+      void lf.offsetWidth;
+      lf.classList.add('pulse');
+    }
     showBanner('LEVEL UP', `OPERATOR LVL ${res.level}`, `+${10 * res.levelsGained} MAX HP · +${crBonus} CR · +${5 * res.levelsGained}% DMG`, 2200);
   }
   updateXpHud();
@@ -5459,6 +5538,8 @@ function renderCareer() {
   set('careerBosses', String(career.bosses));
   set('careerRuns', String(career.runs));
   set('careerBest', `S${career.bestWave.survival || 0} \u00b7 D${career.bestWave.daily || 0} \u00b7 W${career.bestWave.weekly || 0}`);
+  const rank = computeCareerRank(career.kills, career.bosses);
+  set('careerRank', rank.title);
   renderContractCounts();
   renderTechTree();
 
@@ -5738,6 +5819,13 @@ function renderShop() {
     }
   }
 
+  const recId = recommendDepotItem({
+    credits: game.credits,
+    health: player.health,
+    maxHealth: player.maxHealth,
+    armor: player.armor,
+    lowAmmo: ammo.weapon >= 0 && totalLoaded(ammo, ammo.weapon) <= 2,
+  });
   for (const section of SHOP_SECTIONS) {
     const title = document.createElement('div');
     title.className = 'shop-section-title';
@@ -5751,7 +5839,7 @@ function renderShop() {
     for (const item of SHOP_ITEMS.filter((i) => i.section === section)) {
       const state = shopState(item);
       const card = document.createElement('div');
-      card.className = 'shop-item' + (state.maxed ? ' maxed' : state.affordable ? '' : ' poor');
+      card.className = 'shop-item' + (state.maxed ? ' maxed' : state.affordable ? '' : ' poor') + (recId === item.id && state.affordable && !state.maxed ? ' recommended' : '');
 
       const name = document.createElement('div');
       name.className = 'shop-name';
@@ -6331,6 +6419,7 @@ function stepSimulation(dt) {
   }
 
   viewModel.root.visible = true;
+  if (viewModel.meleeRoot) viewModel.meleeRoot.visible = true;
 }
 
 function simulate(dt) {
@@ -6430,7 +6519,7 @@ function updateOverlays(rawDt, dt) {
 let consecutiveFrameErrors = 0;
 let lastRenderedFrame = 0;
 function frame(now) {
-  const targetFps = settings.graphics.targetFps;
+  const targetFps = resolveTargetFrameCap(settings.graphics.targetFps, isTouch, isTouch && adaptiveState.activeTier < 2);
   if (targetFps > 0 && targetFps < 120 && lastRenderedFrame > 0 && !document.hidden) {
     const minInterval = 1000 / targetFps - 1.5;
     if (now - lastRenderedFrame < minInterval) {
@@ -6472,6 +6561,7 @@ function menuCamera(dt) {
   camera.position.set(Math.sin(t) * 9, 2.1 + Math.sin(t * 2) * 0.2, 26 + Math.cos(t) * 7);
   camera.rotation.set(-0.04, Math.PI + Math.sin(t) * 0.5, 0);
   viewModel.root.visible = false;
+  if (viewModel.meleeRoot) viewModel.meleeRoot.visible = false;
 }
 
 let selectedStoryChapter = 1;
@@ -6799,8 +6889,9 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function applyAudioVolumes() {
+  const mix = computeAudioMixProfile(settings.audioProfile || 'speakers', game.running ? Math.max(0, 1 - player.health / Math.max(1, player.maxHealth)) : 0);
   audio.setVolumes({
-    master: settings.master, effects: settings.effects, ambience: settings.ambience, music: settings.music, voice: settings.voice ?? 0.9,
+    master: settings.master, effects: settings.effects, ambience: settings.ambience * mix.ambienceDuck, music: settings.music, voice: settings.voice ?? 0.9,
   });
   if (typeof audio.setOutputProfile === 'function') {
     audio.setOutputProfile(settings.audioProfile || 'speakers');
@@ -7401,6 +7492,10 @@ function renderArmoryView() {
   }
   if (armoryViewer) {
     armoryViewer.setWeapon(activeArmoryWeaponId, activeHex);
+    const armoryGunIdx = WEAPONS.findIndex((w) => w.id === activeArmoryWeaponId);
+    if (typeof armoryViewer.setAttachment === 'function') {
+      armoryViewer.setAttachment(armoryGunIdx >= 0 ? attachmentFor(armoryGunIdx) : null);
+    }
     armoryViewer.start();
   }
 }
@@ -7584,10 +7679,21 @@ if (isDebugSession) {
 
 const classPicker = el('classPicker');
 if (classPicker) {
+  if (settings.preferredClass && SURVIVOR_CLASSES[settings.preferredClass]) {
+    game.selectedClass = settings.preferredClass;
+  }
+  const syncClassBtns = () => {
+    classPicker.querySelectorAll('.class-btn').forEach((b) => {
+      b.classList.toggle('active', (b.dataset.class || 'enforcer') === (game.selectedClass || 'enforcer'));
+    });
+  };
+  syncClassBtns();
   classPicker.querySelectorAll('.class-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
       game.selectedClass = btn.dataset.class || 'enforcer';
-      classPicker.querySelectorAll('.class-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      settings.preferredClass = game.selectedClass;
+      saveSettings();
+      syncClassBtns();
     });
   });
 }
