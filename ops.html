@@ -360,8 +360,34 @@
       left: 0;
       right: 0;
       height: 3px;
-      background: var(--cyan);
-      box-shadow: 0 0 10px var(--cyan);
+      background: var(--tab-accent, var(--cyan));
+      box-shadow: 0 0 10px var(--tab-accent, var(--cyan));
+    }
+
+    .kpi-tab[data-metric="players"] { --tab-accent: var(--cyan); }
+    .kpi-tab[data-metric="sessions"] { --tab-accent: var(--violet); }
+    .kpi-tab[data-metric="starts"] { --tab-accent: var(--amber); }
+    .kpi-tab[data-metric="events"] { --tab-accent: var(--emerald); }
+
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(6, 12, 24, 0.96);
+      border: 1px solid rgba(0, 229, 255, 0.4);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-main);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.7);
+      display: none;
+      z-index: 20;
+      white-space: nowrap;
+      transform: translate(-50%, -110%);
+    }
+
+    #curve-live-line, #curve-live-area, #curve-comparison, #curve-live-node {
+      transition: opacity 0.25s ease, stroke 0.25s ease, fill 0.25s ease;
     }
 
     .kpi-tab-label {
@@ -591,6 +617,12 @@
       transition: width 0.4s;
     }
 
+    .device-bar-fill-tablet {
+      height: 100%;
+      background: var(--amber);
+      transition: width 0.4s;
+    }
+
     .top-game-highlight {
       background: rgba(0, 0, 0, 0.35);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -714,6 +746,12 @@
       border: 1px solid rgba(16, 185, 129, 0.3);
       padding: 3px 8px;
       border-radius: 12px;
+    }
+
+    .game-pill-active.idle {
+      color: var(--text-dim);
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.1);
     }
 
     /* Live Telemetry Stream Feed */
@@ -909,12 +947,13 @@
             </div>
 
             <!-- SVG Curves Container -->
-            <div class="chart-svg-wrap">
+            <div class="chart-svg-wrap" id="chart-svg-wrap">
+              <div id="chart-tooltip" class="chart-tooltip"></div>
               <svg id="timeline-svg" viewBox="0 0 760 220" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="areaGradCyan" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.3"/>
-                    <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.0"/>
+                    <stop id="area-stop-top" offset="0%" stop-color="#00e5ff" stop-opacity="0.3"/>
+                    <stop id="area-stop-bot" offset="100%" stop-color="#00e5ff" stop-opacity="0.0"/>
                   </linearGradient>
                 </defs>
 
@@ -925,15 +964,19 @@
                 <line x1="0" y1="165" x2="760" y2="165" stroke="rgba(255,255,255,0.05)" stroke-width="1"/>
                 <line x1="0" y1="220" x2="760" y2="220" stroke="rgba(255,255,255,0.12)" stroke-width="1"/>
 
-                <!-- Comparison Baseline (Dashed Violet) -->
-                <path id="curve-comparison" d="M0,190 Q120,170 240,140 T480,180 T650,130 T760,110" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5,4" opacity="0.75"/>
+                <!-- Hover Crosshair -->
+                <line id="chart-hover-line" x1="0" y1="0" x2="0" y2="220" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3,3" style="display:none;"/>
 
-                <!-- Live Period Fill & Curve (Neon Cyan) -->
-                <path id="curve-live-area" d="M0,220 L0,150 Q120,130 240,165 T480,195 T650,110 T760,70 L760,220 Z" fill="url(#areaGradCyan)"/>
-                <path id="curve-live-line" d="M0,150 Q120,130 240,165 T480,195 T650,110 T760,70" fill="none" stroke="#00e5ff" stroke-width="2.8"/>
+                <!-- Comparison Baseline (Dashed Violet) -->
+                <path id="curve-comparison" d="M0,220 L760,220" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-dasharray="5,4" opacity="0.65"/>
+
+                <!-- Live Period Fill & Curve -->
+                <path id="curve-live-area" d="M0,220 L760,220 Z" fill="url(#areaGradCyan)"/>
+                <path id="curve-live-line" d="M0,220 L760,220" fill="none" stroke="#00e5ff" stroke-width="2.8"/>
 
                 <!-- Live Glowing Node -->
-                <circle id="curve-live-node" cx="760" cy="70" r="5" fill="#00e5ff" stroke="#ffffff" stroke-width="2"/>
+                <circle id="curve-live-node" cx="760" cy="220" r="5" fill="#00e5ff" stroke="#ffffff" stroke-width="2"/>
+                <circle id="chart-hover-node" cx="0" cy="0" r="4" fill="#fff" stroke="#00e5ff" stroke-width="2" style="display:none;"/>
               </svg>
             </div>
 
@@ -952,12 +995,12 @@
           <!-- Curve Legend -->
           <div class="chart-legend-strip">
             <div class="legend-chip">
-              <span class="chip-line-solid"></span>
-              <span>Live Runtime Activity</span>
+              <span class="chip-line-solid" id="legend-live-swatch"></span>
+              <span id="legend-live-label">Active Players &bull; Last 30m</span>
             </div>
             <div class="legend-chip">
               <span class="chip-line-dash"></span>
-              <span>Baseline Comparison Cycle</span>
+              <span>Previous 30m Baseline</span>
             </div>
           </div>
         </div>
@@ -981,12 +1024,14 @@
         <!-- Device Breakdown Ratio -->
         <div class="device-split-block">
           <div class="device-labels-row">
-            <span>🖥️ Desktop: <strong id="val-desktop-pct">100%</strong></span>
+            <span>🖥️ Desktop: <strong id="val-desktop-pct">0%</strong></span>
             <span>📱 Mobile: <strong id="val-mobile-pct">0%</strong></span>
+            <span id="val-tablet-wrap" style="display:none;">📲 Tablet: <strong id="val-tablet-pct">0%</strong></span>
           </div>
           <div class="device-bar-track">
-            <div class="device-bar-fill-desktop" id="device-bar-desk" style="width: 100%;"></div>
+            <div class="device-bar-fill-desktop" id="device-bar-desk" style="width: 0%;"></div>
             <div class="device-bar-fill-mobile" id="device-bar-mob" style="width: 0%;"></div>
+            <div class="device-bar-fill-tablet" id="device-bar-tab" style="width: 0%;"></div>
           </div>
         </div>
 
@@ -1021,7 +1066,7 @@
               <th class="right">Engine &bull; Status</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="games-matrix-body">
             <tr>
               <td>
                 <div class="game-name-cell">
@@ -1029,7 +1074,7 @@
                   <strong>Soul Ember: Survivors</strong>
                 </div>
               </td>
-              <td class="right"><span class="game-pill-active" id="count-soul-ember">0 LIVE</span></td>
+              <td class="right"><span class="game-pill-active idle" id="count-soul-ember">0 LIVE</span></td>
               <td class="right" style="color:var(--text-muted)">Action Roguelite</td>
               <td class="right" style="color:var(--cyan)">Three.js WebGL &bull; ONLINE</td>
             </tr>
@@ -1174,67 +1219,478 @@
       checkAuth();
     });
 
-    // 30-Minute Histogram columns
-    const minuteBarsContainer = document.getElementById('minute-histogram');
-    const minuteHistory = new Array(30).fill(0);
+    // ========================================================================
+    // CHART METRIC CONFIG & INTERACTIVE STATE
+    // ========================================================================
+    const METRIC_CONFIG = {
+      players:  { label: 'Active Players \u2022 Last 30m', color: '#00e5ff', key: 'active' },
+      sessions: { label: 'Visits per Minute \u2022 Last 30m', color: '#8b5cf6', key: 'visits' },
+      starts:   { label: 'Game Launches \u2022 Last 30m', color: '#f59e0b', key: 'starts' },
+      events:   { label: 'Event Throughput \u2022 Last 30m', color: '#10b981', key: 'events' }
+    };
 
-    function updateMinuteHistogram(currentActive) {
-      minuteHistory.push(currentActive);
-      minuteHistory.shift();
-      const maxVal = Math.max(...minuteHistory, 1);
-      minuteBarsContainer.innerHTML = minuteHistory.map(val => {
-        const h = Math.max(8, Math.round((val / maxVal) * 100));
-        const op = val > 0 ? 1 : 0.25;
-        return `<div class="minute-col" style="height:${h}%; opacity:${op};"></div>`;
+    const KNOWN_GAMES = [
+      { id: 'soul-ember',  aliases: ['soul-ember', 'soul_ember'], name: 'Soul Ember: Survivors', short: 'Soul Ember', icon: '\uD83D\uDD25', genre: 'Action Roguelite', engine: 'Three.js WebGL' },
+      { id: 'dead-signal', aliases: ['dead-signal', 'dead-signal-web'], name: 'Dead Signal: Survivors', short: 'Dead Signal', icon: '\uD83E\uDDDF', genre: '3D Survival Horror', engine: 'Three.js WebGL' },
+      { id: 'road-riot',   aliases: ['road-riot'], name: 'Road Riot 3D', short: 'Road Riot', icon: '\uD83C\uDFCE\uFE0F', genre: 'Arcade Supercar Racer', engine: 'Three.js WebGL' },
+      { id: 'dev-tycoon',  aliases: ['dev-tycoon'], name: 'Dev Tycoon', short: 'Dev Tycoon', icon: '\uD83D\uDCBB', genre: 'Sim / Management', engine: 'Flutter Web' },
+      { id: 'portal',      aliases: ['portal'], name: 'Arcade Portal Lobby', short: 'Arcade Hub', icon: '\uD83C\uDF10', genre: 'Portal & Hub', engine: 'Three.js WebGL' }
+    ];
+
+    let activeMetric = 'players';
+    let lastChartPoints = [];
+    let lastBaselineValues = [];
+    let lastBucketTimes = [];
+    let lastMaxY = 4;
+    let remoteSnapshot = null;
+    let remoteOnline = false;
+    let opsStarted = false;
+    let refreshScheduled = false;
+    const minuteBarsContainer = document.getElementById('minute-histogram');
+
+    function escHtml(val) {
+      return String(val == null ? '' : val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function fmtHHMM(ts) {
+      const d = new Date(ts);
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+
+    function niceMax(rawMax) {
+      if (rawMax <= 4) return 4;
+      if (rawMax <= 8) return 8;
+      if (rawMax <= 12) return 12;
+      if (rawMax <= 20) return 20;
+      const step = Math.ceil(rawMax / 4);
+      const magnitude = Math.pow(10, Math.floor(Math.log10(step)));
+      const niceStep = Math.ceil(step / magnitude) * magnitude;
+      return niceStep * 4;
+    }
+
+    // Build smooth SVG path using midpoint quadratic Bézier clamped inside [0, height]
+    function buildSmoothPath(points) {
+      if (!points.length) return 'M0,220 L760,220';
+      if (points.length === 1) return `M0,${points[0].y.toFixed(1)} L760,${points[0].y.toFixed(1)}`;
+      let d = `M${points[0].x.toFixed(1)},${points[0].y.toFixed(1)}`;
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1];
+        const curr = points[i];
+        const midX = ((prev.x + curr.x) / 2).toFixed(1);
+        const midY = ((prev.y + curr.y) / 2).toFixed(1);
+        d += ` Q${prev.x.toFixed(1)},${prev.y.toFixed(1)} ${midX},${midY}`;
+      }
+      const last = points[points.length - 1];
+      d += ` L${last.x.toFixed(1)},${last.y.toFixed(1)}`;
+      return d;
+    }
+
+    // Reconstruct true 1-minute buckets for the last 60 minutes from timeline + events
+    function buildMinuteBuckets(registry, liveCount, nowMs) {
+      const currentMin = Math.floor(nowMs / 60000) * 60000;
+      const map = new Map();
+
+      const timeline = Array.isArray(registry.timeline) ? registry.timeline : [];
+      for (const b of timeline) {
+        if (!b || !b.t) continue;
+        map.set(b.t, {
+          t: b.t,
+          active: Number(b.peakActive ?? b.active ?? 0),
+          visits: Number(b.visits || 0),
+          starts: Number(b.starts || 0),
+          events: Number(b.events || 0)
+        });
+      }
+
+      // Backfill counts from timestamped events when timeline buckets are missing
+      const events = Array.isArray(registry.events) ? registry.events : [];
+      const eventMinMap = new Map();
+      for (const ev of events) {
+        const ts = typeof ev.ts === 'number' ? ev.ts : 0;
+        if (!ts) continue;
+        const m = Math.floor(ts / 60000) * 60000;
+        if (currentMin - m > 60 * 60000) continue;
+        let rec = eventMinMap.get(m);
+        if (!rec) {
+          rec = { visits: 0, starts: 0, events: 0 };
+          eventMinMap.set(m, rec);
+        }
+        rec.events++;
+        if (ev.type === 'presence_active') rec.visits++;
+        if (ev.type === 'game_start') rec.starts++;
+      }
+
+      for (const [m, rec] of eventMinMap.entries()) {
+        const existing = map.get(m);
+        if (!existing) {
+          map.set(m, { t: m, active: Math.min(rec.visits || 1, 1), ...rec });
+        } else {
+          existing.events = Math.max(existing.events, rec.events);
+          existing.visits = Math.max(existing.visits, rec.visits);
+          existing.starts = Math.max(existing.starts, rec.starts);
+        }
+      }
+
+      // Build contiguous 60-minute window: [0..29] = previous 30m baseline, [30..59] = live 30m
+      const buckets = [];
+      for (let i = 59; i >= 0; i--) {
+        const t = currentMin - i * 60000;
+        const existing = map.get(t);
+        buckets.push(existing || { t, active: 0, visits: 0, starts: 0, events: 0 });
+      }
+
+      // Current minute always reflects real live session count
+      const latest = buckets[buckets.length - 1];
+      latest.active = Math.max(latest.active, liveCount);
+      return buckets;
+    }
+
+    function updateMinuteHistogram(recent30) {
+      const maxVal = Math.max(...recent30.map(b => b.active), 1);
+      minuteBarsContainer.innerHTML = recent30.map(b => {
+        const val = b.active;
+        const h = val > 0 ? Math.max(12, Math.round((val / maxVal) * 100)) : 6;
+        const op = val > 0 ? 1 : 0.22;
+        const title = `${fmtHHMM(b.t)} \u2014 ${val} active, ${b.events} events`;
+        return `<div class="minute-col" title="${escHtml(title)}" style="height:${h}%; opacity:${op};"></div>`;
       }).join('');
     }
 
-    // Dynamic timeline Bézier curve calculation
-    function updateTimelineCurves(activeCount, startsCount) {
-      const liveY = Math.max(30, 220 - Math.max(10, activeCount * 35));
-      const livePath = `M0,150 Q120,130 240,165 T480,195 T650,110 T760,${liveY}`;
-      const liveArea = `M0,220 L0,150 Q120,130 240,165 T480,195 T650,110 T760,${liveY} L760,220 Z`;
+    function updateTimelineCurves(allBuckets60) {
+      const cfg = METRIC_CONFIG[activeMetric] || METRIC_CONFIG.players;
+      const key = cfg.key;
+      const prev30 = allBuckets60.slice(0, 30);
+      const curr30 = allBuckets60.slice(30, 60);
 
-      document.getElementById('curve-live-line')?.setAttribute('d', livePath);
-      document.getElementById('curve-live-area')?.setAttribute('d', liveArea);
+      const liveValues = curr30.map(b => Number(b[key] || 0));
+      const baseValues = prev30.map(b => Number(b[key] || 0));
+      const peak = Math.max(...liveValues, ...baseValues, 0);
+      const maxY = niceMax(peak);
 
-      const node = document.getElementById('curve-live-node');
-      if (node) node.setAttribute('cy', liveY);
+      lastMaxY = maxY;
+      lastBaselineValues = baseValues;
+      lastBucketTimes = curr30.map(b => b.t);
+
+      const width = 760;
+      const height = 220;
+      const livePoints = liveValues.map((val, idx) => ({
+        x: (idx / (liveValues.length - 1)) * width,
+        y: height - (val / maxY) * (height - 16),
+        val
+      }));
+      const basePoints = baseValues.map((val, idx) => ({
+        x: (idx / (baseValues.length - 1)) * width,
+        y: height - (val / maxY) * (height - 16),
+        val
+      }));
+      lastChartPoints = livePoints;
+
+      const livePath = buildSmoothPath(livePoints);
+      const liveArea = `${livePath} L${width},${height} L0,${height} Z`;
+      const basePath = buildSmoothPath(basePoints);
+
+      const lineEl = document.getElementById('curve-live-line');
+      const areaEl = document.getElementById('curve-live-area');
+      const compEl = document.getElementById('curve-comparison');
+      const nodeEl = document.getElementById('curve-live-node');
+      const stopTop = document.getElementById('area-stop-top');
+      const stopBot = document.getElementById('area-stop-bot');
+      const hoverNode = document.getElementById('chart-hover-node');
+
+      if (lineEl) {
+        lineEl.setAttribute('d', livePath);
+        lineEl.setAttribute('stroke', cfg.color);
+      }
+      if (areaEl) areaEl.setAttribute('d', liveArea);
+      if (compEl) compEl.setAttribute('d', basePath);
+      if (stopTop) stopTop.setAttribute('stop-color', cfg.color);
+      if (stopBot) stopBot.setAttribute('stop-color', cfg.color);
+      if (hoverNode) hoverNode.setAttribute('stroke', cfg.color);
+
+      const lastPt = livePoints[livePoints.length - 1];
+      if (nodeEl && lastPt) {
+        nodeEl.setAttribute('cx', lastPt.x.toFixed(1));
+        nodeEl.setAttribute('cy', lastPt.y.toFixed(1));
+        nodeEl.setAttribute('fill', cfg.color);
+      }
+
+      // Dynamic Y-Axis labels
+      const yAxis = document.getElementById('chart-y-axis');
+      if (yAxis) {
+        const step = maxY / 4;
+        yAxis.innerHTML = [4, 3, 2, 1, 0].map(i => `<span>${Math.round(i * step)}</span>`).join('');
+      }
+
+      // Dynamic X-Axis labels (7 evenly spaced markers ending at NOW)
+      const xAxis = document.getElementById('chart-x-axis');
+      if (xAxis && curr30.length === 30) {
+        const indices = [0, 5, 10, 15, 20, 25, 29];
+        xAxis.innerHTML = indices.map((idx, pos) =>
+          `<span>${pos === indices.length - 1 ? 'NOW' : fmtHHMM(curr30[idx].t)}</span>`
+        ).join('');
+      }
+
+      // Update legend
+      const swatch = document.getElementById('legend-live-swatch');
+      const legendLabel = document.getElementById('legend-live-label');
+      if (swatch) {
+        swatch.style.background = cfg.color;
+        swatch.style.boxShadow = `0 0 8px ${cfg.color}`;
+      }
+      if (legendLabel) legendLabel.textContent = cfg.label;
+    }
+
+    function matchGameId(rawLoc) {
+      const loc = String(rawLoc || 'portal').toLowerCase();
+      for (const g of KNOWN_GAMES) {
+        if (g.id === 'portal') {
+          if (loc === 'portal' || loc === 'home' || loc === '') return 'portal';
+          continue;
+        }
+        if (g.aliases.some(a => loc.includes(a))) return g.id;
+      }
+      return loc;
+    }
+
+    function renderGamesMatrix(activeSessions) {
+      const tbody = document.getElementById('games-matrix-body');
+      if (!tbody) return;
+
+      const counts = new Map();
+      const extraMeta = new Map();
+      for (const s of activeSessions) {
+        const gid = matchGameId(s.location || s.game || 'portal');
+        counts.set(gid, (counts.get(gid) || 0) + 1);
+        if (!KNOWN_GAMES.some(g => g.id === gid)) {
+          extraMeta.set(gid, s.locationName || s.gameName || gid);
+        }
+      }
+
+      const rows = [];
+      for (const g of KNOWN_GAMES) {
+        const c = counts.get(g.id) || 0;
+        rows.push({
+          name: g.name,
+          short: g.short,
+          icon: g.icon,
+          genre: g.genre,
+          engine: g.engine,
+          count: c,
+          id: g.id
+        });
+      }
+
+      for (const [gid, label] of extraMeta.entries()) {
+        rows.push({
+          name: label,
+          short: label,
+          icon: '\uD83C\uDFAE',
+          genre: 'Arcade / Probe',
+          engine: 'Web Runtime',
+          count: counts.get(gid) || 0,
+          id: gid
+        });
+      }
+
+      tbody.innerHTML = rows.map(r => `
+        <tr>
+          <td>
+            <div class="game-name-cell">
+              <span>${escHtml(r.icon)}</span>
+              <strong>${escHtml(r.name)}</strong>
+            </div>
+          </td>
+          <td class="right"><span class="game-pill-active${r.count === 0 ? ' idle' : ''}" id="count-${escHtml(r.id)}">${r.count} LIVE</span></td>
+          <td class="right" style="color:var(--text-muted)">${escHtml(r.genre)}</td>
+          <td class="right" style="color:var(--cyan)">${escHtml(r.engine)} &bull; ONLINE</td>
+        </tr>
+      `).join('');
+
+      const ranked = [...rows].sort((a, b) => b.count - a.count);
+      const lead = ranked[0];
+      document.getElementById('val-top-game').textContent = (lead && lead.count > 0) ? lead.short : 'All Games Standby';
+      const topPill = document.getElementById('val-top-game-pill');
+      if (topPill) {
+        topPill.textContent = (lead && lead.count > 0) ? `${lead.count} ACTIVE` : 'READY';
+        topPill.classList.toggle('idle', !(lead && lead.count > 0));
+      }
+    }
+
+    async function pollRemoteEndpoint(baseUrl) {
+      if (baseUrl === null || baseUrl === undefined) {
+        remoteSnapshot = null;
+        remoteOnline = false;
+        return false;
+      }
+      const clean = String(baseUrl).replace(/\/+$/, '');
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 4000) : null;
+        const liveRes = await fetch(`${clean}/api/telemetry/live`, {
+          cache: 'no-store',
+          signal: ctrl ? ctrl.signal : undefined
+        }).finally(() => { if (timer) clearTimeout(timer); });
+
+        if (!liveRes.ok) throw new Error('HTTP ' + liveRes.status);
+        const contentType = liveRes.headers.get('content-type') || '';
+        if (!contentType.includes('application/json')) throw new Error('Non-JSON response');
+        const live = await liveRes.json();
+        if (!live || typeof live !== 'object' || !Array.isArray(live.activeSessions)) {
+          throw new Error('Invalid telemetry payload');
+        }
+        remoteSnapshot = { live, stats: live.stats || {}, fetchedAt: Date.now() };
+        remoteOnline = true;
+        return true;
+      } catch (e) {
+        remoteOnline = false;
+        return false;
+      }
+    }
+
+    function getSourceLabel() {
+      if (remoteOnline && remoteSnapshot?.live) {
+        return remoteSnapshot.live.storage === 'postgres' ? 'LIVE DB' : 'LIVE EDGE';
+      }
+      return 'LOCAL BUS';
     }
 
     function startOperationsMonitor() {
+      if (opsStarted) return;
+      opsStarted = true;
+
       const feed = document.getElementById('stream-feed');
       const endpointInput = document.getElementById('endpoint-input');
       const endpointSaveBtn = document.getElementById('endpoint-save-btn');
       const endpointStatusText = document.getElementById('endpoint-status-text');
 
+      // KPI Tab switching
+      document.querySelectorAll('.kpi-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.kpi-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          activeMetric = tab.getAttribute('data-metric') || 'players';
+          refreshDashboard();
+        });
+      });
+
+      // Chart hover tooltip & crosshair
+      const svgWrap = document.getElementById('chart-svg-wrap');
+      const tooltip = document.getElementById('chart-tooltip');
+      const hoverLine = document.getElementById('chart-hover-line');
+      const hoverNode = document.getElementById('chart-hover-node');
+
+      if (svgWrap && tooltip && hoverLine && hoverNode) {
+        svgWrap.addEventListener('mousemove', (e) => {
+          if (!lastChartPoints.length) return;
+          const rect = svgWrap.getBoundingClientRect();
+          const relX = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
+          const idx = Math.round((relX / rect.width) * (lastChartPoints.length - 1));
+          const pt = lastChartPoints[idx];
+          if (!pt) return;
+          const baseVal = lastBaselineValues[idx] ?? 0;
+          const timeLabel = idx === lastChartPoints.length - 1 ? 'NOW' : fmtHHMM(lastBucketTimes[idx] || Date.now());
+          const cfg = METRIC_CONFIG[activeMetric] || METRIC_CONFIG.players;
+
+          hoverLine.setAttribute('x1', pt.x.toFixed(1));
+          hoverLine.setAttribute('x2', pt.x.toFixed(1));
+          hoverLine.style.display = 'block';
+          hoverNode.setAttribute('cx', pt.x.toFixed(1));
+          hoverNode.setAttribute('cy', pt.y.toFixed(1));
+          hoverNode.style.display = 'block';
+
+          tooltip.innerHTML = `<div style="color:${cfg.color};font-weight:700;">${escHtml(timeLabel)}</div><div>Live: <strong>${pt.val}</strong></div><div style="color:#8b5cf6;">Prev 30m: ${baseVal}</div>`;
+          tooltip.style.left = `${(pt.x / 760) * 100}%`;
+          tooltip.style.top = `${Math.max(12, (pt.y / 220) * 100)}%`;
+          tooltip.style.display = 'block';
+        });
+
+        svgWrap.addEventListener('mouseleave', () => {
+          tooltip.style.display = 'none';
+          hoverLine.style.display = 'none';
+          hoverNode.style.display = 'none';
+        });
+      }
+
+      function updateEndpointStatusUI() {
+        const custom = ValixisTelemetry.getEndpoint();
+        if (remoteOnline && remoteSnapshot?.live) {
+          const mode = remoteSnapshot.live.storage === 'postgres'
+            ? 'Live PostgreSQL Database'
+            : 'Live Edge Memory (set DATABASE_URL on Vercel for persistent DB)';
+          endpointStatusText.textContent = custom
+            ? `Connected (${mode}): ${custom}`
+            : `Auto-Connected \u2022 ${mode} (/api/telemetry)`;
+        } else if (custom) {
+          endpointStatusText.textContent = `Custom endpoint unreachable \u2014 showing Local Bus registry: ${custom}`;
+        } else {
+          endpointStatusText.textContent = 'Local Bus active \u2022 Will auto-connect to /api/telemetry when hosted';
+        }
+      }
+
       // Load saved endpoint
       const savedEndpoint = ValixisTelemetry.getEndpoint();
       if (savedEndpoint) {
         endpointInput.value = savedEndpoint;
-        endpointStatusText.textContent = 'Connected: ' + savedEndpoint;
       }
+      updateEndpointStatusUI();
 
-      endpointSaveBtn.addEventListener('click', () => {
+      endpointSaveBtn.addEventListener('click', async () => {
         const ep = endpointInput.value.trim();
         ValixisTelemetry.setEndpoint(ep);
-        endpointStatusText.textContent = ep ? 'Connected: ' + ep : 'Autonomous Edge Presence active';
-        alert(ep ? 'Custom Telemetry collector saved!' : 'Switched to Autonomous Edge Presence');
+        await pollRemoteEndpoint(ValixisTelemetry.getApiBase());
+        updateEndpointStatusUI();
+        refreshDashboard();
       });
 
       function refreshDashboard() {
-        const registry = ValixisTelemetry.getRegistry();
-        const sessions = Object.values(registry.sessions || {});
         const now = Date.now();
+        const registry = ValixisTelemetry.getRegistry();
+        const useRemote = remoteOnline && remoteSnapshot && remoteSnapshot.live;
 
-        // Active players in last 65 seconds
-        const activeSessions = sessions.filter(s => (now - s.lastPing) < 65000);
+        let activeSessions;
+        let totalVisits;
+        let totalStarts;
+        let events;
+        let totalEvents;
+        let bucketSource;
+
+        if (useRemote) {
+          const live = remoteSnapshot.live;
+          const stats = live.stats || remoteSnapshot.stats || {};
+          activeSessions = Array.isArray(live.activeSessions) ? live.activeSessions.map(s => ({
+            sessionId: s.sessionId,
+            device: s.device || 'Desktop',
+            os: s.os || 'Unknown',
+            location: s.game || s.location || 'portal',
+            locationName: s.gameName || s.game || 'Arcade Portal',
+            lastPing: s.lastPing || now
+          })) : [];
+          totalVisits = Number(stats.totalVisits ?? 0);
+          totalStarts = Number(
+            stats.totalStarts ??
+            Object.values(stats.gameStarts || {}).reduce((a, b) => a + Number(b || 0), 0)
+          );
+          events = Array.isArray(live.recentEvents) ? live.recentEvents : [];
+          totalEvents = Number(stats.totalEvents ?? events.length);
+          bucketSource = {
+            timeline: Array.isArray(live.timeline) ? live.timeline : [],
+            events
+          };
+        } else {
+          const sessions = Object.values(registry.sessions || {});
+          activeSessions = sessions.filter(s => s && (now - (s.lastPing || 0)) < 65000);
+          events = Array.isArray(registry.events) ? registry.events : [];
+          totalVisits = Math.max(Number(registry.stats?.totalVisits || 0), sessions.length);
+          totalStarts = Number(registry.stats?.gameStarts || 0) || events.filter(e => e.type === 'game_start').length;
+          totalEvents = events.length;
+          bucketSource = registry;
+        }
+
         const liveCount = activeSessions.length;
-
-        // Cumulative counts
-        const totalVisits = Math.max(registry.stats?.totalVisits || sessions.length, sessions.length, 1);
-        const totalStarts = registry.stats?.gameStarts || (registry.events || []).filter(e => e.type === 'game_start').length;
-        const totalEvents = (registry.events || []).length;
 
         // KPI Tabs
         document.getElementById('kpi-active-players').textContent = liveCount;
@@ -1244,79 +1700,93 @@
 
         // Velocity Big Counter & Active Pill
         document.getElementById('rt-big-counter').textContent = liveCount;
-        document.getElementById('active-total-pill').textContent = `${liveCount} PLAYERS ONLINE`;
+        document.getElementById('active-total-pill').textContent = `${liveCount} PLAYER${liveCount === 1 ? '' : 'S'} ONLINE`;
 
-        // Update Charts
-        updateMinuteHistogram(liveCount);
-        updateTimelineCurves(liveCount, totalStarts);
+        // Update Charts from real persisted 1-minute buckets (DB / Edge / Local)
+        const buckets60 = buildMinuteBuckets(bucketSource, liveCount, now);
+        updateMinuteHistogram(buckets60.slice(30, 60));
+        updateTimelineCurves(buckets60);
 
-        // Platform distribution
+        // Platform distribution (handles 0 players & Tablet accurately)
         const desktops = activeSessions.filter(s => s.device === 'Desktop').length;
         const mobiles = activeSessions.filter(s => s.device === 'Mobile').length;
-        const totalDev = (desktops + mobiles) || 1;
-        const deskPct = Math.round((desktops / totalDev) * 100);
-        const mobPct = 100 - deskPct;
+        const tablets = activeSessions.filter(s => s.device === 'Tablet').length;
+        const totalDev = desktops + mobiles + tablets;
+
+        const deskPct = totalDev > 0 ? Math.round((desktops / totalDev) * 100) : 0;
+        const tabPct = totalDev > 0 ? Math.round((tablets / totalDev) * 100) : 0;
+        const mobPct = totalDev > 0 ? Math.max(0, 100 - deskPct - tabPct) : 0;
 
         document.getElementById('val-desktop-pct').textContent = `${deskPct}%`;
         document.getElementById('val-mobile-pct').textContent = `${mobPct}%`;
+        document.getElementById('val-tablet-pct').textContent = `${tabPct}%`;
+        document.getElementById('val-tablet-wrap').style.display = tablets > 0 ? 'inline' : 'none';
         document.getElementById('device-bar-desk').style.width = `${deskPct}%`;
         document.getElementById('device-bar-mob').style.width = `${mobPct}%`;
+        document.getElementById('device-bar-tab').style.width = `${tabPct}%`;
 
-        // Game breakdowns
-        const soulEmber = activeSessions.filter(s => (s.location || '').includes('soul-ember')).length;
-        const deadSignal = activeSessions.filter(s => (s.location || '').includes('dead-signal')).length;
-        const roadRiot = activeSessions.filter(s => (s.location || '').includes('road-riot')).length;
-        const devTycoon = activeSessions.filter(s => (s.location || '').includes('dev-tycoon')).length;
-        const portal = activeSessions.filter(s => s.location === 'portal').length;
+        // Dynamic Games Matrix
+        renderGamesMatrix(activeSessions);
 
-        document.getElementById('count-soul-ember').textContent = `${soulEmber} LIVE`;
-        document.getElementById('count-dead-signal').textContent = `${deadSignal} LIVE`;
-        document.getElementById('count-road-riot').textContent = `${roadRiot} LIVE`;
-        document.getElementById('count-dev-tycoon').textContent = `${devTycoon} LIVE`;
-        document.getElementById('count-portal').textContent = `${portal} LIVE`;
-
-        // Leading active game
-        const gameRanks = [
-          { name: 'Soul Ember', count: soulEmber },
-          { name: 'Dead Signal', count: deadSignal },
-          { name: 'Road Riot', count: roadRiot },
-          { name: 'Dev Tycoon', count: devTycoon },
-          { name: 'Arcade Hub', count: portal }
-        ].sort((a, b) => b.count - a.count);
-
-        const leadGame = gameRanks[0];
-        document.getElementById('val-top-game').textContent = leadGame.count > 0 ? leadGame.name : 'All Games Standby';
-        document.getElementById('val-top-game-pill').textContent = leadGame.count > 0 ? `${leadGame.count} ACTIVE` : 'READY';
-
-        // Stream event rows
-        if (registry.events && registry.events.length > 0) {
-          const rows = [...registry.events].reverse().slice(0, 45).map(ev => `
+        // Stream event rows (newest first — unshift() already stores newest at index 0)
+        if (events.length > 0) {
+          const sorted = [...events].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, 45);
+          const rows = sorted.map(ev => `
             <div class="stream-line">
-              <span class="s-time">${ev.time || '—'}</span>
-              <span class="s-game">${ev.game || ev.gameId || 'portal'}</span>
-              <span class="s-device">${ev.device || 'Desktop'}</span>
-              <span class="s-msg">${ev.details || ev.type || 'presence_pulse'}</span>
+              <span class="s-time">${escHtml(ev.time || '\u2014')}</span>
+              <span class="s-game">${escHtml(ev.game || ev.gameId || 'portal')}</span>
+              <span class="s-device">${escHtml(ev.device || 'Desktop')}</span>
+              <span class="s-msg">${escHtml(ev.details || ev.type || 'presence_pulse')}</span>
             </div>
           `).join('');
           feed.innerHTML = rows;
         }
 
-        document.getElementById('sync-clock').textContent = 'Synced: ' + new Date().toLocaleTimeString();
+        const sourceTag = getSourceLabel();
+        document.getElementById('sync-clock').textContent = `Synced (${sourceTag}): ${new Date().toLocaleTimeString()}`;
       }
 
-      setInterval(refreshDashboard, 3000);
-      refreshDashboard();
+      function scheduleRefresh() {
+        if (refreshScheduled) return;
+        refreshScheduled = true;
+        requestAnimationFrame(() => {
+          refreshScheduled = false;
+          refreshDashboard();
+        });
+      }
 
-      // Cross-tab real-time sync
+      async function syncFromServer() {
+        const apiBase = typeof ValixisTelemetry.getApiBase === 'function'
+          ? ValixisTelemetry.getApiBase()
+          : (ValixisTelemetry.getEndpoint() || '');
+        if (apiBase !== null) {
+          await pollRemoteEndpoint(apiBase);
+          updateEndpointStatusUI();
+        }
+        scheduleRefresh();
+      }
+
+      // Auto-sync live server telemetry every 3 seconds (same-origin /api/telemetry by default)
+      setInterval(syncFromServer, 3000);
+      refreshDashboard();
+      syncFromServer();
+
+      // Cross-tab real-time sync (BroadcastChannel + localStorage fallback)
       if (typeof BroadcastChannel !== 'undefined') {
         const bc = new BroadcastChannel('valixis_telemetry_bus');
-        bc.onmessage = () => refreshDashboard();
+        bc.onmessage = () => scheduleRefresh();
       }
+      window.addEventListener('storage', (e) => {
+        if (e.key === 'valixis_telemetry_registry_v2' || e.key === 'valixis_telemetry_config') {
+          scheduleRefresh();
+        }
+      });
 
-      // Test ping
+      // Test ping (sends to live server API + local bus, then immediately re-syncs)
       btnTestPing.addEventListener('click', () => {
         ValixisTelemetry.heartbeat('diagnostic-probe', { gameName: 'Ops Monitor Ping', details: 'Manual diagnostic heartbeat' });
         refreshDashboard();
+        setTimeout(syncFromServer, 350);
       });
 
       // Export JSON

@@ -11,8 +11,20 @@
   const STORAGE_KEY_CONFIG = 'valixis_telemetry_config';
   const CHANNEL_NAME = 'valixis_telemetry_bus';
 
-  // Default VALIXIS Telemetry Endpoint (Can be overridden in ops settings or window)
-  const DEFAULT_ENDPOINT = window.VALIXIS_TELEMETRY_ENDPOINT || '';
+  // Default VALIXIS Telemetry Endpoint:
+  // Uses same-origin /api/telemetry/event on http(s) so all players report to
+  // the live first-party Vercel endpoint automatically with zero CORS issues.
+  const IS_HTTP_ORIGIN = typeof window !== 'undefined' && /^https?:$/.test(window.location?.protocol || '');
+  const DEFAULT_ENDPOINT = (typeof window !== 'undefined' && window.VALIXIS_TELEMETRY_ENDPOINT) || '';
+
+  function resolveApiBase() {
+    let custom = DEFAULT_ENDPOINT;
+    try {
+      custom = localStorage.getItem(STORAGE_KEY_CONFIG) || DEFAULT_ENDPOINT;
+    } catch (e) {}
+    if (custom) return custom.replace(/\/+$/, '');
+    return IS_HTTP_ORIGIN ? '' : null; // '' => same-origin relative path
+  }
 
   // 1. Session & Device Fingerprint (Privacy-friendly, anonymous, unique to this session)
   function getSessionId() {
@@ -59,20 +71,23 @@
     }
   } catch (e) {}
 
-  // 3. Proprietary Dispatcher (Posts to VALIXIS Backend if configured)
-  function dispatchToEndpoint(endpoint, payload) {
-    if (!endpoint) return;
+  // 3. Proprietary Dispatcher (Posts to VALIXIS first-party API or custom endpoint)
+  function dispatchToEndpoint(baseUrl, payload) {
+    if (baseUrl === null || baseUrl === undefined) return;
+    const url = `${baseUrl}/api/telemetry/event`;
+    const body = JSON.stringify(payload);
     try {
       if (navigator.sendBeacon && payload.type === 'session_exit') {
-        navigator.sendBeacon(endpoint + '/api/telemetry/event', JSON.stringify(payload));
+        const blob = new Blob([body], { type: 'application/json' });
+        navigator.sendBeacon(url, blob);
         return;
       }
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
-      fetch(endpoint + '/api/telemetry/event', {
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+      fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body,
         keepalive: true,
         signal: ctrl ? ctrl.signal : undefined
       }).catch(() => {}).finally(() => { if (timer) clearTimeout(timer); });
@@ -90,14 +105,8 @@
       data
     };
 
-    // Send to proprietary VALIXIS server endpoint if active
-    let customEndpoint = DEFAULT_ENDPOINT;
-    try {
-      customEndpoint = localStorage.getItem(STORAGE_KEY_CONFIG) || DEFAULT_ENDPOINT;
-    } catch (e) {}
-    if (customEndpoint) {
-      dispatchToEndpoint(customEndpoint, payload);
-    }
+    // Send to same-origin VALIXIS live API (or custom configured endpoint)
+    dispatchToEndpoint(resolveApiBase(), payload);
 
     // Broadcast channel for real-time local listening (e.g. ops dashboard)
     if (bus) {
@@ -106,26 +115,33 @@
 
     // Persist latest state in local registry for instant reconciliation
     try {
+      const now = Date.now();
       const raw = localStorage.getItem(STORAGE_KEY_REGISTRY);
-      const registry = raw ? JSON.parse(raw) : { sessions: {}, events: [], stats: { totalVisits: 0, gameStarts: 0 } };
+      const registry = raw ? JSON.parse(raw) : { sessions: {}, events: [], timeline: [], stats: { totalVisits: 0, gameStarts: 0 } };
 
       registry.sessions = registry.sessions || {};
       registry.stats = registry.stats || { totalVisits: 0, gameStarts: 0 };
+      registry.events = Array.isArray(registry.events) ? registry.events : [];
+      registry.timeline = Array.isArray(registry.timeline) ? registry.timeline : [];
 
-      // Update session record
-      registry.sessions[SESSION_ID] = {
-        sessionId: SESSION_ID,
-        device: DEVICE_TYPE,
-        os: PLATFORM_OS,
-        screen: SCREEN_RES,
-        location: data.gameId || 'portal',
-        locationName: data.gameName || 'Arcade Portal',
-        status: type,
-        lastPing: Date.now(),
-        startedAt: registry.sessions[SESSION_ID]?.startedAt || Date.now(),
-        score: data.score || 0,
-        wave: data.wave || 0
-      };
+      // Update or remove session record
+      if (type === 'session_exit') {
+        delete registry.sessions[SESSION_ID];
+      } else {
+        registry.sessions[SESSION_ID] = {
+          sessionId: SESSION_ID,
+          device: DEVICE_TYPE,
+          os: PLATFORM_OS,
+          screen: SCREEN_RES,
+          location: data.gameId || 'portal',
+          locationName: data.gameName || 'Arcade Portal',
+          status: type,
+          lastPing: now,
+          startedAt: registry.sessions[SESSION_ID]?.startedAt || now,
+          score: data.score || 0,
+          wave: data.wave || 0
+        };
+      }
 
       if (type === 'presence_active') {
         registry.stats.totalVisits = (registry.stats.totalVisits || 0) + 1;
@@ -134,23 +150,51 @@
       }
 
       // Clean sessions inactive for > 65 seconds
-      const now = Date.now();
       for (const [id, s] of Object.entries(registry.sessions)) {
-        if (now - s.lastPing > 65000) {
+        if (!s || (now - (s.lastPing || 0)) > 65000) {
           delete registry.sessions[id];
         }
       }
 
-      // Keep recent 50 events for the live log
-      registry.events = registry.events || [];
+      // Keep recent 200 events with epoch timestamp for accurate charting & sorting
       registry.events.unshift({
-        time: new Date().toLocaleTimeString(),
+        ts: now,
+        time: new Date(now).toLocaleTimeString(),
         type,
+        gameId: data.gameId || 'portal',
         game: data.gameName || data.gameId || 'Portal',
         device: `${DEVICE_TYPE} (${PLATFORM_OS})`,
         details: data.details || ''
       });
-      if (registry.events.length > 50) registry.events.length = 50;
+      if (registry.events.length > 200) registry.events.length = 200;
+
+      // Update rolling 1-minute timeline buckets (last 60 minutes)
+      const minuteBucket = Math.floor(now / 60000) * 60000;
+      const activeCount = Object.keys(registry.sessions).length;
+      let bucket = registry.timeline.find(b => b && b.t === minuteBucket);
+      if (!bucket) {
+        bucket = {
+          t: minuteBucket,
+          active: activeCount,
+          peakActive: activeCount,
+          visits: 0,
+          starts: 0,
+          events: 0
+        };
+        registry.timeline.push(bucket);
+      } else {
+        bucket.active = activeCount;
+        bucket.peakActive = Math.max(bucket.peakActive || 0, activeCount);
+      }
+      bucket.events = (bucket.events || 0) + 1;
+      if (type === 'presence_active') bucket.visits = (bucket.visits || 0) + 1;
+      if (type === 'game_start') bucket.starts = (bucket.starts || 0) + 1;
+
+      const cutoff = minuteBucket - (60 * 60000);
+      registry.timeline = registry.timeline
+        .filter(b => b && b.t >= cutoff)
+        .sort((a, b) => a.t - b.t)
+        .slice(-60);
 
       localStorage.setItem(STORAGE_KEY_REGISTRY, JSON.stringify(registry));
     } catch (e) {}
@@ -214,16 +258,6 @@
     },
 
     trackExit(gameId) {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY_REGISTRY);
-        if (raw) {
-          const registry = JSON.parse(raw);
-          if (registry.sessions && registry.sessions[SESSION_ID]) {
-            delete registry.sessions[SESSION_ID];
-            localStorage.setItem(STORAGE_KEY_REGISTRY, JSON.stringify(registry));
-          }
-        }
-      } catch (e) {}
       broadcastEvent('session_exit', { gameId, details: 'Player disconnected' });
     },
 
@@ -231,9 +265,18 @@
     getRegistry() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY_REGISTRY);
-        return raw ? JSON.parse(raw) : { sessions: {}, events: [], stats: { totalVisits: 0, gameStarts: 0 } };
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (!parsed || typeof parsed !== 'object') {
+          return { sessions: {}, events: [], timeline: [], stats: { totalVisits: 0, gameStarts: 0 } };
+        }
+        return {
+          sessions: parsed.sessions || {},
+          events: Array.isArray(parsed.events) ? parsed.events : [],
+          timeline: Array.isArray(parsed.timeline) ? parsed.timeline : [],
+          stats: parsed.stats || { totalVisits: 0, gameStarts: 0 }
+        };
       } catch (e) {
-        return { sessions: {}, events: [], stats: { totalVisits: 0, gameStarts: 0 } };
+        return { sessions: {}, events: [], timeline: [], stats: { totalVisits: 0, gameStarts: 0 } };
       }
     },
 
@@ -251,6 +294,10 @@
       } catch (e) {
         return DEFAULT_ENDPOINT;
       }
+    },
+
+    getApiBase() {
+      return resolveApiBase();
     }
   };
 

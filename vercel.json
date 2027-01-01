@@ -1,5 +1,17 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "site",
-  "headers": [{"source":"/soul-ember/assets/(.*)","headers":[{"key":"Cache-Control","value":"public, max-age=31536000, immutable"}]}]
+  "rewrites": [
+    { "source": "/api/telemetry/event", "destination": "/api/telemetry?action=event" },
+    { "source": "/api/telemetry/live", "destination": "/api/telemetry?action=live" },
+    { "source": "/api/telemetry/stats", "destination": "/api/telemetry?action=stats" }
+  ],
+  "headers": [
+    {
+      "source": "/soul-ember/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ]
 }
