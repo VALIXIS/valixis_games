@@ -501,13 +501,16 @@ function hud(){
    const bpos=scene.toScreen(guideTarget.x,1.2,guideTarget.z),off=!bpos.visible||bpos.x<60||bpos.x>innerWidth-60||bpos.y<60||bpos.y>innerHeight-60;
    if(off){
     compass.hidden=false;compass.classList.toggle('is-wave-guide',!!waveGuide);compass.classList.toggle('is-bounty-guide',!!bountyTarget);
-    const margin=48,cx=innerWidth/2,cy=innerHeight/2,dx=bpos.x-cx,dy=bpos.y-cy,angle=Math.atan2(dy,dx),hw=innerWidth/2-margin,hh=innerHeight/2-margin,scale=Math.min(Math.abs(hw/(Math.cos(angle)||0.001)),Math.abs(hh/(Math.sin(angle)||0.001)));
+    const margin=48,cx=innerWidth/2,cy=innerHeight/2,dx=guideTarget.x-p.x,dy=guideTarget.z-p.z,angle=Math.atan2(dy,dx),hw=innerWidth/2-margin,hh=innerHeight/2-margin,scale=Math.min(Math.abs(hw/(Math.cos(angle)||0.001)),Math.abs(hh/(Math.sin(angle)||0.001)));
     let px=cx+Math.cos(angle)*scale,py=cy+Math.sin(angle)*scale;if(py<115&&px<340)py=120;if(py<105&&px>innerWidth-340)py=108;
     compass.style.left=`${px}px`;compass.style.top=`${py}px`;
     if(!_compassNeedle)_compassNeedle=compass.querySelector('.compass-needle');
     if(!_compassText)_compassText=compass.querySelector('.compass-text');
     if(_compassNeedle)_compassNeedle.style.transform=`rotate(${angle+Math.PI/2}rad)`;
-    if(_compassText){const distM=Math.round(Math.hypot(guideTarget.x-p.x,guideTarget.z-p.z));_compassText.textContent=boss?`${MONSTERS[boss.type]?.name.toUpperCase()||'GUARDIAN'} · ${distM}M`:bountyTarget?`HUNT · ${distM}M`:`FOE · ${distM}M`;}
+    if(_compassText){
+     if(waveGuide){_compassText.hidden=true;}
+     else{_compassText.hidden=false;const distM=Math.round(Math.hypot(dx,dy));_compassText.textContent=boss?`${MONSTERS[boss.type]?.name.toUpperCase()||'GUARDIAN'} · ${distM}M`:`HUNT · ${distM}M`;}
+    }
    }else compass.hidden=true;
   }else compass.hidden=true;
  }

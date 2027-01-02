@@ -389,8 +389,8 @@ body.crit-flash #vignette{box-shadow:inset 0 0 60px rgba(255,215,0,.18)!importan
  animation: needlePulse 0.9s infinite alternate;
 }
 @keyframes needlePulse {
- 0% { transform: scale(0.92); filter: brightness(1); }
- 100% { transform: scale(1.12); filter: brightness(1.3); }
+ 0% { opacity: 0.78; filter: brightness(1); }
+ 100% { opacity: 1; filter: brightness(1.35); }
 }
 .compass-text {
  font: 700 9px/1 'Cinzel', serif;
