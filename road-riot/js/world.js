@@ -1,6 +1,6 @@
 // Road Riot 3D - Procedural Highway, Cyber Billboards, Stunt Ramps & Speed Dash Panels
 import * as THREE from 'three';
-import { getTierConfig, createSurfaceMaterial } from './perfConfig.js';
+import { getTierConfig, createSurfaceMaterial, getAsphaltNormalMap, getSoftAlphaMap } from './perfConfig.js';
 
 export const LIGHTING_PRESETS = {
   day: {
@@ -392,10 +392,10 @@ export class WorldManager {
     // Day 11: Neo-Tokyo Biome Overhaul, Wet Asphalt, Monorail & Highway Infrastructures
     this.roadWetness = 0.0;
     this.targetWetness = 0.0;
-    this.baseRoadRoughness = 0.35;
-    this.wetRoadRoughness = 0.09;
-    this.baseRoadMetalness = 0.28;
-    this.wetRoadMetalness = 0.78;
+    this.baseRoadRoughness = 0.86;
+    this.wetRoadRoughness = 0.48;
+    this.baseRoadMetalness = 0.05;
+    this.wetRoadMetalness = 0.16;
     this.holographicBillboards = [];
     this.hologramGlitchTimer = 0.0;
     this.hologramScanlinePhase = 0.0;
@@ -425,6 +425,8 @@ export class WorldManager {
     this._targetSkyMid = new THREE.Color();
     this._targetSkyBot = new THREE.Color();
     this._targetFogColor = new THREE.Color();
+    this._tunnelFogColor = new THREE.Color(0x120c08);
+    this._biomeLocked = false;
 
     // Challenge Marker
     this.challengeDistance = null;
@@ -462,6 +464,10 @@ export class WorldManager {
   }
 
   initHighwayMaterials() {
+    this._rainShaderUniforms = {
+      uRainMix: { value: 0.0 },
+      uTime: { value: 0.0 }
+    };
     const mkMat = (opts) => createSurfaceMaterial(THREE, this.tierConfig, opts);
     this.concreteBeamMat = mkMat({ color: 0x161e2b, roughness: 0.85, metalness: 0.25 });
     this.maglevRailMat = new THREE.MeshBasicMaterial({ color: 0x00e5ff });
@@ -489,9 +495,10 @@ export class WorldManager {
     this.dustDevilMat = new THREE.MeshBasicMaterial({
       color: 0xdf9c68,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide
+      side: THREE.DoubleSide,
+      depthWrite: false
     });
     this.blackIceMat = mkMat({
       color: 0x08121c,
@@ -628,9 +635,53 @@ export class WorldManager {
 
     this.roadMaterial = mkMat({
       map: this.roadTexture,
+      normalMap: getAsphaltNormalMap(THREE),
+      normalScale: new THREE.Vector2(0.45, 0.45),
       roughness: this.baseRoadRoughness,
       metalness: this.baseRoadMetalness
     });
+
+    // Rain-Only GLSL Puddle & Ripple Shader (strictly gated on uRainMix > 0.01 when weatherType === 'rain'!)
+    this._rainShaderUniforms = {
+      uRainMix: { value: 0.0 },
+      uTime: { value: 0.0 }
+    };
+    if (this.tierConfig.id !== 'potato' && this.roadMaterial) {
+      const rainUniforms = this._rainShaderUniforms;
+      this.roadMaterial.onBeforeCompile = (shader) => {
+        shader.uniforms.uRainMix = rainUniforms.uRainMix;
+        shader.uniforms.uTime = rainUniforms.uTime;
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <common>',
+          `#include <common>\nvarying vec3 vRainWorldPos;`
+        );
+        shader.vertexShader = shader.vertexShader.replace(
+          '#include <worldpos_vertex>',
+          `#include <worldpos_vertex>\nvRainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <common>',
+          `#include <common>\nuniform float uRainMix;\nuniform float uTime;\nvarying vec3 vRainWorldPos;`
+        );
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <roughnessmap_fragment>',
+          `#include <roughnessmap_fragment>
+           if (uRainMix > 0.01) {
+             vec2 rp = vRainWorldPos.xz * 0.42;
+             vec2 cell = fract(rp) - 0.5;
+             float seed = fract(sin(dot(floor(rp), vec2(12.9898, 78.233))) * 43758.5453);
+             float phase = fract(uTime * 1.6 + seed);
+             float ring = smoothstep(0.06, 0.0, abs(length(cell) - phase * 0.42)) * (1.0 - phase);
+             float puddle = smoothstep(0.35, 0.75, sin(vRainWorldPos.x * 0.45) * cos(vRainWorldPos.z * 0.18) * 0.5 + 0.5);
+             roughnessFactor = mix(roughnessFactor, 0.14, uRainMix * puddle * 0.75);
+             roughnessFactor = clamp(roughnessFactor - ring * uRainMix * 0.25, 0.08, 0.96);
+           }`
+        );
+      };
+    }
+
+    // Cached soft alpha map for skids & landing strips
+    this.softAlphaMap = getSoftAlphaMap(THREE);
 
     this.curbMat = mkMat({ color: 0x1e2838, roughness: 0.6, metalness: 0.2 });
     this.walkMat = mkMat({ color: 0x0c121e, roughness: 0.8, metalness: 0.15 });
@@ -661,101 +712,120 @@ export class WorldManager {
       return tex;
     };
 
-    const texA = makeFacade('#0a101d', '#162033', '#a5f3fc', '#0284c7', 5);
-    const texB = makeFacade('#0d131a', '#1c2430', '#fef08a', '#d97706', 4);
+    const texA = makeFacade('#0a1222', '#17233a', '#67e8f9', '#0ea5e9', 4);
+    const texB = makeFacade('#121420', '#21263a', '#fde047', '#f59e0b', 4);
     this.buildingMaterials = [
-      mkMat({ map: texA, roughness: 0.35, metalness: 0.65 }),
-      mkMat({ map: texB, roughness: 0.35, metalness: 0.65 })
+      mkMat({ map: texA, roughness: 0.45, metalness: 0.25, emissive: 0x0b2540, emissiveIntensity: 0.55 }),
+      mkMat({ map: texB, roughness: 0.45, metalness: 0.25, emissive: 0x261a08, emissiveIntensity: 0.5 })
     ];
   }
 
   initWeatherParticles() {
-    // 1. 3D Laser Rain Streaks (Scaled by tier: 200 Potato / 450 Mid / 800 High)
+    // 1. GPU Vertex-Shader Rain Streaks (0 CPU loop per frame!)
     this.rainDropCount = this.tierConfig.rainCount ?? 450;
-    this.rainPositions = new Float32Array(this.rainDropCount * 6); // 2 vertices (x,y,z) per drop
-    this.rainVelocities = new Float32Array(this.rainDropCount * 3);
-    this.rainLengths = new Float32Array(this.rainDropCount);
+    const rainVerts = new Float32Array(this.rainDropCount * 6);
+    const rainSeeds = new Float32Array(this.rainDropCount * 2);
+    const rainEnds = new Float32Array(this.rainDropCount * 2);
 
     for (let i = 0; i < this.rainDropCount; i++) {
       const x = (Math.random() - 0.5) * 60;
-      const y = Math.random() * 32 + 2;
-      const z = (Math.random() - 0.5) * 90 - 15;
-      const len = 1.6 + Math.random() * 1.4;
-      this.rainLengths[i] = len;
-
-      // Head (bottom)
-      this.rainPositions[i * 6] = x;
-      this.rainPositions[i * 6 + 1] = y;
-      this.rainPositions[i * 6 + 2] = z;
-
-      // Tail (top)
-      this.rainPositions[i * 6 + 3] = x + 0.15;
-      this.rainPositions[i * 6 + 4] = y + len;
-      this.rainPositions[i * 6 + 5] = z + 0.35;
-
-      this.rainVelocities[i * 3] = -2.0 + (Math.random() - 0.5) * 1.5;
-      this.rainVelocities[i * 3 + 1] = -72 - Math.random() * 24; // Fast torrential fall
-      this.rainVelocities[i * 3 + 2] = -4 + (Math.random() - 0.5) * 2;
+      const y = Math.random() * 28;
+      const z = (Math.random() - 0.5) * 90;
+      rainVerts[i * 6] = x; rainVerts[i * 6 + 1] = y; rainVerts[i * 6 + 2] = z;
+      rainVerts[i * 6 + 3] = x; rainVerts[i * 6 + 4] = y; rainVerts[i * 6 + 5] = z;
+      const s = 0.75 + Math.random() * 0.55;
+      rainSeeds[i * 2] = s; rainSeeds[i * 2 + 1] = s;
+      rainEnds[i * 2] = 0.0; rainEnds[i * 2 + 1] = 1.0;
     }
 
     const rainGeo = new THREE.BufferGeometry();
-    rainGeo.setAttribute('position', new THREE.BufferAttribute(this.rainPositions, 3));
-    this.rainMat = new THREE.LineBasicMaterial({
-      color: 0x7fe3ff,
+    rainGeo.setAttribute('position', new THREE.BufferAttribute(rainVerts, 3));
+    rainGeo.setAttribute('aSeed', new THREE.BufferAttribute(rainSeeds, 1));
+    rainGeo.setAttribute('aEnd', new THREE.BufferAttribute(rainEnds, 1));
+
+    this._gpuWeatherUniforms = {
+      uTime: { value: 0.0 },
+      uTravelZ: { value: 0.0 },
+      uStretch: { value: 1.4 }
+    };
+
+    this.rainMat = new THREE.ShaderMaterial({
+      uniforms: this._gpuWeatherUniforms,
       transparent: true,
-      opacity: 0.75,
       depthWrite: false,
-      blending: THREE.AdditiveBlending
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aSeed;
+        attribute float aEnd;
+        uniform float uTime;
+        uniform float uTravelZ;
+        uniform float uStretch;
+        void main() {
+          vec3 p = position;
+          p.y = mod(p.y - uTime * 54.0 * aSeed, 28.0);
+          p.z = mod(p.z + uTravelZ * aSeed + 45.0, 90.0) - 55.0;
+          if (aEnd > 0.5) {
+            p.y += 1.75 * uStretch;
+            p.z -= 0.42 * uStretch;
+            p.x += 0.08;
+          }
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          gl_FragColor = vec4(0.49, 0.89, 1.0, 0.65);
+        }
+      `
     });
     this.rainMesh = new THREE.LineSegments(rainGeo, this.rainMat);
+    this.rainMesh.frustumCulled = false;
     this.rainMesh.visible = false;
     this.scene.add(this.rainMesh);
 
-    // 2. Soft Snow Particle Sprites for Arctic Frostway
-    const geo = new THREE.BufferGeometry();
-    this.weatherPositions = new Float32Array(this.weatherParticleCount * 3);
-    this.weatherVelocities = new Float32Array(this.weatherParticleCount * 3);
-
+    // 2. GPU Vertex-Shader Snow Particles for Arctic Frostway (0 CPU loop!)
+    const snowGeo = new THREE.BufferGeometry();
+    const snowVerts = new Float32Array(this.weatherParticleCount * 3);
+    const snowSeeds = new Float32Array(this.weatherParticleCount);
     for (let i = 0; i < this.weatherParticleCount; i++) {
-      this.weatherPositions[i * 3] = (Math.random() - 0.5) * 55;
-      this.weatherPositions[i * 3 + 1] = Math.random() * 30 + 1;
-      this.weatherPositions[i * 3 + 2] = (Math.random() - 0.5) * 80 - 15;
-
-      this.weatherVelocities[i * 3] = (Math.random() - 0.5) * 3.5;
-      this.weatherVelocities[i * 3 + 1] = -7 - Math.random() * 5;
-      this.weatherVelocities[i * 3 + 2] = (Math.random() - 0.5) * 5.0;
+      snowVerts[i * 3] = (Math.random() - 0.5) * 56;
+      snowVerts[i * 3 + 1] = Math.random() * 26;
+      snowVerts[i * 3 + 2] = (Math.random() - 0.5) * 86;
+      snowSeeds[i] = 0.65 + Math.random() * 0.7;
     }
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowVerts, 3));
+    snowGeo.setAttribute('aSeed', new THREE.BufferAttribute(snowSeeds, 1));
 
-    // High quality soft circular particle texture for snow
-    let particleTex = null;
-    if (typeof document !== 'undefined' && document.createElement) {
-      const pCanvas = document.createElement('canvas');
-      pCanvas.width = 32;
-      pCanvas.height = 32;
-      const pctx = pCanvas.getContext('2d');
-      const grad = pctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-      grad.addColorStop(0.35, 'rgba(255, 255, 255, 0.7)');
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
-      pctx.fillStyle = grad;
-      pctx.fillRect(0, 0, 32, 32);
-      particleTex = new THREE.CanvasTexture(pCanvas);
-    } else {
-      particleTex = new THREE.Texture();
-    }
-
-    geo.setAttribute('position', new THREE.BufferAttribute(this.weatherPositions, 3));
-    this.weatherMat = new THREE.PointsMaterial({
-      map: particleTex,
-      color: 0xe8f4ff,
-      size: 0.95,
+    this.weatherMat = new THREE.ShaderMaterial({
+      uniforms: this._gpuWeatherUniforms,
       transparent: true,
-      opacity: 0.0,
       depthWrite: false,
-      blending: THREE.AdditiveBlending
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uTravelZ;
+        void main() {
+          vec3 p = position;
+          p.x = mod(p.x - uTime * 4.5 * aSeed + sin(uTime * 1.4 + aSeed * 6.0) * 1.6 + 28.0, 56.0) - 28.0;
+          p.y = mod(p.y - uTime * 8.0 * aSeed, 26.0);
+          p.z = mod(p.z + uTravelZ + 43.0, 86.0) - 52.0;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_PointSize = clamp(240.0 / max(1.0, -mv.z), 2.0, 9.0);
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        void main() {
+          vec2 d = gl_PointCoord - 0.5;
+          float a = smoothstep(0.5, 0.08, length(d));
+          if (a < 0.02) discard;
+          gl_FragColor = vec4(0.91, 0.96, 1.0, a * 0.72);
+        }
+      `
     });
-
-    this.weatherParticles = new THREE.Points(geo, this.weatherMat);
+    this.weatherParticles = new THREE.Points(snowGeo, this.weatherMat);
+    this.weatherParticles.frustumCulled = false;
     this.weatherParticles.visible = false;
     this.scene.add(this.weatherParticles);
   }
@@ -769,9 +839,6 @@ export class WorldManager {
       if (this.rainMesh) this.rainMesh.visible = false;
       if (this.weatherParticles) {
         this.weatherParticles.visible = true;
-        this.weatherMat.opacity = 0.65;
-        this.weatherMat.size = 0.95;
-        this.weatherMat.color.setHex(0xe8f4ff);
       }
     } else {
       if (this.rainMesh) this.rainMesh.visible = false;
@@ -793,9 +860,13 @@ export class WorldManager {
     if (this.dirLight) {
       this.dirLight.castShadow = Boolean(this.tierConfig.shadowMap);
     }
+    if (!this.tierConfig.planarReflections && this.planarReflectionMesh) {
+      this.planarReflectionMesh.visible = false;
+    }
     if (this.roadTexture) {
       this.roadTexture.anisotropy = this.tierConfig.anisotropy || 1;
     }
+    this._syncSkyToCameraFar();
     const targetSegs = this.tierConfig.segments ?? 20;
     if (targetSegs !== prevCount) {
       this.segments.forEach(s => this.scene.remove(s));
@@ -814,7 +885,8 @@ export class WorldManager {
     this.dirLight.position.set(-45, 60, -90);
     this.dirLight.castShadow = Boolean(this.tierConfig.shadowMap);
     if (this.tierConfig.shadowMap) {
-      this.dirLight.shadow.mapSize.set(512, 512);
+      const shSize = this.tierConfig.shadowMapSize || 512;
+      this.dirLight.shadow.mapSize.set(shSize, shSize);
       this.dirLight.shadow.camera.near = 5;
       this.dirLight.shadow.camera.far = 180;
       this.dirLight.shadow.camera.left = -22;
@@ -908,17 +980,36 @@ export class WorldManager {
     }
   }
 
+  _syncSkyToCameraFar() {
+    const camFar = this.tierConfig?.cameraFar || 300;
+    const baseR = 220;
+    const targetSkyR = Math.max(120, Math.floor(camFar * 0.82));
+    if (this.skyMesh) {
+      const s = targetSkyR / baseR;
+      this.skyMesh.scale.setScalar(s);
+    }
+    if (this.sunMesh) {
+      const sunZ = -Math.floor(camFar * 0.72);
+      const sunScale = Math.max(0.65, targetSkyR / baseR);
+      this.sunMesh.position.set(-Math.floor(camFar * 0.14), Math.floor(camFar * 0.16), sunZ);
+      this.sunMesh.scale.setScalar(sunScale);
+    }
+    if (this.stars) {
+      const starS = Math.max(0.55, (camFar * 0.74) / 240);
+      this.stars.scale.setScalar(starS);
+    }
+  }
+
   initSky() {
-    const skySegW = this.tierConfig.id === 'potato' ? 12 : 16;
-    const skySegH = this.tierConfig.id === 'potato' ? 8 : 10;
-    const skyGeo = new THREE.SphereGeometry(220, skySegW, skySegH);
+    const skyGeo = new THREE.SphereGeometry(220, this.tierConfig.id === 'potato' ? 14 : 18, this.tierConfig.id === 'potato' ? 10 : 12);
     this.skyMat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
+      depthWrite: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x050c1e) },
-        midColor: { value: new THREE.Color(0x28123a) },
-        botColor: { value: new THREE.Color(0xd94b76) },
-        offset: { value: 0.15 }
+        topColor: { value: new THREE.Color(0x060f28) },
+        midColor: { value: new THREE.Color(0x3a1452) },
+        botColor: { value: new THREE.Color(0xff4f8b) },
+        offset: { value: 0.12 }
       },
       vertexShader: `
         varying vec3 vWorldPosition;
@@ -935,23 +1026,56 @@ export class WorldManager {
         uniform float offset;
         varying vec3 vWorldPosition;
         void main() {
-          float h = normalize(vWorldPosition + offset).y;
-          vec3 col = mix(botColor, midColor, smoothstep(-0.1, 0.35, h));
-          col = mix(col, topColor, smoothstep(0.35, 0.85, h));
+          float h = clamp(normalize(vWorldPosition).y + offset, 0.0, 1.0);
+          vec3 col = mix(botColor, midColor, smoothstep(0.0, 0.34, h));
+          col = mix(col, topColor, smoothstep(0.30, 0.86, h));
+          // Crisp synthwave horizon glow band (0 extra draw calls)
+          float glow = pow(1.0 - smoothstep(0.0, 0.18, h), 2.4);
+          col += botColor * glow * 0.42;
           gl_FragColor = vec4(col, 1.0);
         }
       `
     });
 
     this.skyMesh = new THREE.Mesh(skyGeo, this.skyMat);
+    this.skyMesh.frustumCulled = false;
     this.scene.add(this.skyMesh);
 
-    // Glowing Retro Sun Disc
-    const sunGeo = new THREE.SphereGeometry(12, 12, 8);
-    const sunMat = new THREE.MeshBasicMaterial({ color: 0xffaa33 });
+    // Synthwave Horizontal-Striped Retro Sun Disc (F2 — single CanvasTexture, 1 draw call)
+    let sunTex = null;
+    if (typeof document !== 'undefined' && document.createElement) {
+      const sc = document.createElement('canvas');
+      sc.width = 128;
+      sc.height = 128;
+      const sctx = sc.getContext('2d');
+      const sg = sctx.createLinearGradient(0, 0, 0, 128);
+      sg.addColorStop(0.0, '#fff4a3');
+      sg.addColorStop(0.45, '#ffaa22');
+      sg.addColorStop(1.0, '#ff2a85');
+      sctx.fillStyle = sg;
+      sctx.fillRect(0, 0, 128, 128);
+      // Cutout retro scanline bands across lower half
+      sctx.globalCompositeOperation = 'destination-out';
+      for (let i = 0; i < 6; i++) {
+        const y = 72 + i * 9;
+        const h = 2 + i * 0.8;
+        sctx.fillRect(0, y, 128, h);
+      }
+      sunTex = new THREE.CanvasTexture(sc);
+      sunTex.colorSpace = THREE.SRGBColorSpace;
+    }
+    const sunGeo = new THREE.CircleGeometry(18, 24);
+    const sunMat = new THREE.MeshBasicMaterial({
+      map: sunTex || undefined,
+      color: sunTex ? 0xffffff : 0xffaa33,
+      transparent: true,
+      depthWrite: false,
+      fog: false
+    });
     this.sunMesh = new THREE.Mesh(sunGeo, sunMat);
-    this.sunMesh.position.set(-65, 52, -220);
+    this.sunMesh.frustumCulled = false;
     this.scene.add(this.sunMesh);
+    this._syncSkyToCameraFar();
 
     // Stars particle field with smooth circular pinpoint texture (eliminates square pixel boxes)
     let starTex = null;
@@ -1160,59 +1284,67 @@ export class WorldManager {
     // toggle instanced world meshes
     const showCity = !isCanyon;
     if (this._buildingInstanced) this._buildingInstanced.visible = showCity;
+    if (this._buildingInstancedA) this._buildingInstancedA.visible = showCity;
+    if (this._buildingInstancedB) this._buildingInstancedB.visible = showCity;
     if (this._poleInstanced) this._poleInstanced.visible = showCity;
     if (this._armInstanced) this._armInstanced.visible = showCity;
     if (this._lampInstanced) this._lampInstanced.visible = showCity;
     if (this._cliffInstanced) this._cliffInstanced.visible = isCanyon;
+    if (this._flyingLightsMesh) this._flyingLightsMesh.visible = showCity;
+    this._biomeLocked = true;
+    if (this.terrainMesh && this.terrainMesh.material) {
+      const groundHex = isCanyon ? 0x2b130b : (isArctic ? 0x162b40 : (biomeId === 'neotokyo' ? 0x060f1c : 0x080c18));
+      this.terrainMesh.material.color.setHex(groundHex);
+    }
 
     if (biomeId === 'canyon') {
       // Sunset Canyon: Amber twilight, rich gold sun, warm red sky (stars hidden in daytime twilight)
-      this.skyMat.uniforms.topColor.value.setHex(0x1a0826);
-      this.skyMat.uniforms.midColor.value.setHex(0xb84318);
-      this.skyMat.uniforms.botColor.value.setHex(0xffaa33);
-      if (this.dirLight) this.dirLight.color.setHex(0xff8833);
-      if (this.hemiLight) this.hemiLight.color.setHex(0xffaa66);
-      if (this.sunMesh) this.sunMesh.material.color.setHex(0xffcc00);
-      if (this.scene.fog) this.scene.fog.color.setHex(0x280e1a);
+      this.skyMat.uniforms.topColor.value.setHex(0x2a0b2e);
+      this.skyMat.uniforms.midColor.value.setHex(0xc8481a);
+      this.skyMat.uniforms.botColor.value.setHex(0xffb340);
+      if (this.dirLight) this.dirLight.color.setHex(0xffa048);
+      if (this.hemiLight) this.hemiLight.color.setHex(0xffbb77);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0xffe066);
+      if (this.scene.fog) this.scene.fog.color.setHex(0x3a151c);
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('none');
       this.targetWetness = 0.0;
       if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0xffaa33, 0x1a0826);
     } else if (biomeId === 'neotokyo') {
       // Neo-Tokyo Rain: Moody teal and violet skyline, rainy atmosphere
-      this.skyMat.uniforms.topColor.value.setHex(0x020712);
-      this.skyMat.uniforms.midColor.value.setHex(0x180b2a);
+      this.skyMat.uniforms.topColor.value.setHex(0x040b1d);
+      this.skyMat.uniforms.midColor.value.setHex(0x1f0d38);
       this.skyMat.uniforms.botColor.value.setHex(0x00d9ff);
-      if (this.dirLight) this.dirLight.color.setHex(0x40a0ff);
-      if (this.hemiLight) this.hemiLight.color.setHex(0x20e0ff);
-      if (this.sunMesh) this.sunMesh.material.color.setHex(0x00f0ff);
-      if (this.scene.fog) this.scene.fog.color.setHex(0x061120);
+      if (this.dirLight) this.dirLight.color.setHex(0x66b8ff);
+      if (this.hemiLight) this.hemiLight.color.setHex(0x38e0ff);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0x66f5ff);
+      if (this.scene.fog) this.scene.fog.color.setHex(0x08182b);
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('rain');
       this.targetWetness = 1.0;
       if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0x00d9ff, 0x020712);
     } else if (biomeId === 'arctic') {
       // Arctic Frostway: Polar ice horizon, pale frost sun, swirling blizzard
-      this.skyMat.uniforms.topColor.value.setHex(0x040e1c);
-      this.skyMat.uniforms.midColor.value.setHex(0x163450);
-      this.skyMat.uniforms.botColor.value.setHex(0x8ce2ff);
-      if (this.dirLight) this.dirLight.color.setHex(0xa0e0ff);
-      if (this.hemiLight) this.hemiLight.color.setHex(0x60c0ff);
-      if (this.sunMesh) this.sunMesh.material.color.setHex(0xccf0ff);
-      if (this.scene.fog) this.scene.fog.color.setHex(0x0c223c);
+      this.skyMat.uniforms.topColor.value.setHex(0x06162a);
+      this.skyMat.uniforms.midColor.value.setHex(0x1d476c);
+      this.skyMat.uniforms.botColor.value.setHex(0x9ee8ff);
+      if (this.dirLight) this.dirLight.color.setHex(0xc4ecff);
+      if (this.hemiLight) this.hemiLight.color.setHex(0x88d4ff);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0xe8f9ff);
+      if (this.scene.fog) this.scene.fog.color.setHex(0x13304d);
       if (this.stars) this.stars.visible = false;
       this.setWeatherType('snow');
       this.targetWetness = 0.0;
       if (this.renderer && this.tierConfig.pmrem) this.initEnvironmentMap(this.renderer, 0x8ce2ff, 0x040e1c);
     } else {
-      // Midnight Metropolis (Default night sky with circular stars)
-      this.skyMat.uniforms.topColor.value.setHex(0x050c1e);
-      this.skyMat.uniforms.midColor.value.setHex(0x28123a);
-      this.skyMat.uniforms.botColor.value.setHex(0xd94b76);
-      if (this.dirLight) this.dirLight.color.setHex(0xffa550);
-      if (this.hemiLight) this.hemiLight.color.setHex(0x75c8ff);
-      if (this.sunMesh) this.sunMesh.material.color.setHex(0xffaa33);
-      if (this.scene.fog) this.scene.fog.color.setHex(0x0c1322);
+      // Midnight Metropolis (Vibrant synthwave night sky with circular stars & retro sun)
+      this.skyMat.uniforms.topColor.value.setHex(0x060f28);
+      this.skyMat.uniforms.midColor.value.setHex(0x3a1452);
+      this.skyMat.uniforms.botColor.value.setHex(0xff4f8b);
+      if (this.dirLight) this.dirLight.color.setHex(0xffb56b);
+      if (this.hemiLight) this.hemiLight.color.setHex(0x8ad6ff);
+      if (this.sunMesh) this.sunMesh.material.color.setHex(0xffffff);
+      if (this.scene.fog) this.scene.fog.color.setHex(0x12152a);
       if (this.stars) this.stars.visible = true;
       this.setWeatherType('none');
       this.targetWetness = 0.0;
@@ -1230,6 +1362,8 @@ export class WorldManager {
     this._worldInstancedMeshes = [];
     this._roadInstanced = null;
     this._buildingInstanced = null;
+    this._buildingInstancedA = null;
+    this._buildingInstancedB = null;
     this._cliffInstanced = null;
     this._poleInstanced = null;
     this._armInstanced = null;
@@ -1267,6 +1401,14 @@ export class WorldManager {
       this.foundationGroup = new THREE.Group();
       const totalSpan = 1200;
       const centerZ = -450;
+
+      // Continuous ground plane extending far under buildings & cliffs (eliminates floating skyline gap!)
+      const terrainGeo = new THREE.PlaneGeometry(280, totalSpan);
+      terrainGeo.rotateX(-Math.PI / 2);
+      const terrainMat = new THREE.MeshBasicMaterial({ color: 0x080c18 });
+      this.terrainMesh = new THREE.Mesh(terrainGeo, terrainMat);
+      this.terrainMesh.position.set(0, -0.55, centerZ);
+      this.foundationGroup.add(this.terrainMesh);
 
       const foundationGeo = new THREE.BoxGeometry(this.roadWidth + 4, 0.4, totalSpan);
       const foundationMat = createSurfaceMaterial(THREE, this.tierConfig, { color: 0x0c121e, roughness: 0.9 });
@@ -1504,41 +1646,60 @@ export class WorldManager {
 
   createJumpRamp(parent, lane) {
     const rampGroup = new THREE.Group();
-    const w = 2.8;
-    const l = 4.8;
+    const w = 2.9;
+    const l = 7.2;
     const hw = w / 2;
     const hl = l / 2;
-    const h0 = 0.03; // Flush with asphalt at entrance (+Z)
-    const h1 = 1.35; // Elevated takeoff lip at (-Z)
+    const h0 = 0.02; // Flush with asphalt at entrance (+Z)
+    const h1 = 1.35; // Smooth elevated takeoff lip at (-Z)
+    const segs = 4;
+    const rampHeightAt = (t) => h0 + (h1 - h0) * (0.6 * t * t + 0.4 * t);
 
-    // Mathematically exact forward-launching wedge geometry
-    // Entrance at +Z (hl), Takeoff Lip at -Z (-hl)
-    const positions = [
-      // Top incline deck (2 triangles)
-      -hw, h0, hl,   hw, h0, hl,   hw, h1, -hl,
-      -hw, h0, hl,   hw, h1, -hl,  -hw, h1, -hl,
-      // Back vertical drop face at takeoff lip (-hl)
-      -hw, h1, -hl,  hw, h1, -hl,  hw, 0, -hl,
-      -hw, h1, -hl,  hw, 0, -hl,   -hw, 0, -hl,
-      // Left side triangular wall
-      -hw, 0, hl,    -hw, h0, hl,  -hw, h1, -hl,
-      -hw, 0, hl,    -hw, h1, -hl, -hw, 0, -hl,
-      // Right side triangular wall
-      hw, 0, hl,     hw, h1, -hl,  hw, h0, hl,
-      hw, 0, hl,     hw, 0, -hl,   hw, h1, -hl,
-      // Bottom face flush on asphalt
-      -hw, 0, hl,    hw, 0, hl,    hw, 0, -hl,
-      -hw, 0, hl,    hw, 0, -hl,   -hw, 0, -hl
-    ];
+    // Smooth 4-segment quadratic launch ramp geometry (+Z entrance -> -Z takeoff lip)
+    const positions = [];
+    for (let s = 0; s < segs; s++) {
+      const t0 = s / segs;
+      const t1 = (s + 1) / segs;
+      const z0 = hl - t0 * l;
+      const z1 = hl - t1 * l;
+      const y0 = rampHeightAt(t0);
+      const y1 = rampHeightAt(t1);
+
+      // Top incline deck segment
+      positions.push(
+        -hw, y0, z0,  hw, y0, z0,  hw, y1, z1,
+        -hw, y0, z0,  hw, y1, z1, -hw, y1, z1
+      );
+      // Left wall
+      positions.push(
+        -hw, 0, z0, -hw, y0, z0, -hw, y1, z1,
+        -hw, 0, z0, -hw, y1, z1, -hw, 0, z1
+      );
+      // Right wall
+      positions.push(
+        hw, 0, z0, hw, y1, z1, hw, y0, z0,
+        hw, 0, z0, hw, 0, z1,  hw, y1, z1
+      );
+    }
+    // Back vertical drop face at takeoff lip (-hl)
+    positions.push(
+      -hw, h1, -hl, hw, h1, -hl, hw, 0, -hl,
+      -hw, h1, -hl, hw, 0, -hl, -hw, 0, -hl
+    );
+    // Bottom face flush on asphalt
+    positions.push(
+      -hw, 0, hl, hw, 0, hl, hw, 0, -hl,
+      -hw, 0, hl, hw, 0, -hl, -hw, 0, -hl
+    );
 
     const rampGeo = new THREE.BufferGeometry();
     rampGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     rampGeo.computeVertexNormals();
 
-    const rampMat = new THREE.MeshStandardMaterial({
-      color: 0xff6a00,
-      roughness: 0.4,
-      metalness: 0.65
+    const rampMat = createSurfaceMaterial(THREE, this.tierConfig, {
+      color: 0x1b2434,
+      roughness: 0.55,
+      metalness: 0.35
     });
     const rampMesh = new THREE.Mesh(rampGeo, rampMat);
     const castSh = Boolean(this.tierConfig.shadowMap);
@@ -1546,47 +1707,58 @@ export class WorldManager {
     rampMesh.receiveShadow = castSh;
     rampGroup.add(rampMesh);
 
-    // Glowing Runway Chevrons on incline pointing forward up to takeoff (-Z)
-    const inclineAngle = Math.atan2(h1 - h0, l); // ~15.3 degrees
-    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
-    const chevZs = this.tierConfig.id === 'potato' ? [0.0] : [-1.2, 0.0, 1.2];
-    chevZs.forEach(relZ => {
-      // Calculate height on incline for each chevron
-      const t = (hl - relZ) / l;
-      const yPos = h0 + t * (h1 - h0) + 0.025;
-      const chev = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.03, 0.4), chevMat);
-      chev.position.set(0, yPos, relZ);
-      chev.rotation.x = -inclineAngle;
+    // Tangent glowing runway chevrons along smooth curved deck
+    const chevMat = new THREE.MeshBasicMaterial({ color: 0xffb800 });
+    const lipMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff });
+    const chevTs = this.tierConfig.id === 'potato' ? [0.5] : [0.22, 0.5, 0.78];
+    chevTs.forEach(t => {
+      const zPos = hl - t * l;
+      const yPos = rampHeightAt(t) + 0.03;
+      const slope = ((h1 - h0) * (1.2 * t + 0.4)) / l;
+      const chev = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.025, 0.34), chevMat);
+      chev.position.set(0, yPos, zPos);
+      chev.rotation.x = Math.atan(slope);
       rampGroup.add(chev);
     });
 
-    // Elevated Glowing Takeoff Lip across -Z edge
-    const lipMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
-    const lipMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.1, 0.1, 0.16), lipMat);
-    lipMesh.position.set(0, h1 + 0.04, -hl);
+    // Crisp glowing cyan takeoff lip across -Z edge
+    const lipMesh = new THREE.Mesh(new THREE.BoxGeometry(w + 0.12, 0.08, 0.18), lipMat);
+    lipMesh.position.set(0, h1 + 0.03, -hl);
     rampGroup.add(lipMesh);
 
-    // Left and Right Caution Guardrails (skipped on Potato for ultra-low draw calls)
+    // Tangent side skirt trim rails (flush with each slope segment)
     if (this.tierConfig.id !== 'potato') {
-      const railMat = new THREE.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.8, roughness: 0.3 });
-      [-hw - 0.06, hw + 0.06].forEach(x => {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.35, l), railMat);
-        rail.position.set(x, (h1 + h0) / 2 + 0.18, 0);
-        rail.rotation.x = -inclineAngle;
-        rampGroup.add(rail);
-
-        // Warning hazard stripe on rail
-        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.1, l), chevMat);
-        stripe.position.set(x, (h1 + h0) / 2 + 0.25, 0);
-        stripe.rotation.x = -inclineAngle;
-        rampGroup.add(stripe);
-      });
+      const segLen = l / segs;
+      for (let s = 0; s < segs; s++) {
+        const t0 = s / segs;
+        const t1 = (s + 1) / segs;
+        const z0 = hl - t0 * l;
+        const z1 = hl - t1 * l;
+        const y0 = rampHeightAt(t0);
+        const y1 = rampHeightAt(t1);
+        const dy = y1 - y0;
+        const angle = Math.atan2(dy, segLen);
+        const hypot = Math.sqrt(segLen * segLen + dy * dy);
+        [-hw - 0.05, hw + 0.05].forEach(x => {
+          const trim = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.07, hypot + 0.04), chevMat);
+          trim.position.set(x, (y0 + y1) / 2 + 0.04, (z0 + z1) / 2);
+          trim.rotation.x = angle;
+          rampGroup.add(trim);
+        });
+      }
     }
+
+    // Subtle landing zone marker strip downrange (14m–16m past takeoff lip)
+    const landMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.32, depthWrite: false });
+    const landStrip = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.9, 2.2), landMat);
+    landStrip.rotation.x = -Math.PI / 2;
+    landStrip.position.set(0, 0.02, -hl - 14.5);
+    rampGroup.add(landStrip);
 
     rampGroup.position.set(lane, 0, 0);
     parent.add(rampGroup);
 
-    this.jumpRamps.push({ parent, lane, mesh: rampGroup, triggered: false });
+    this.jumpRamps.push({ parent, lane, mesh: rampGroup, length: l, height: h1, triggered: false });
   }
 
   createSpeedPanel(parent, lane) {
@@ -1707,45 +1879,51 @@ export class WorldManager {
   }
 
   createCyberBillboard(parent, x, adIndex) {
+    // Anchor strictly outside highway shoulders so signs NEVER block the center lane!
+    const side = x < 0 ? -1 : 1;
+    const safeX = side * 19.2;
+    const angleY = side < 0 ? 0.35 : -0.35;
     const group = new THREE.Group();
     const texture = this.billboardTextures[adIndex] || this.billboardTextures[0];
+
+    const signPivot = new THREE.Group();
+    signPivot.position.set(safeX, 7.6, 0);
+    signPivot.rotation.y = angleY;
+
+    // Dark slim backing housing
+    const backing = new THREE.Mesh(
+      new THREE.BoxGeometry(7.8, 3.9, 0.24),
+      new THREE.MeshBasicMaterial({ color: 0x0b1220 })
+    );
+    signPivot.add(backing);
+
+    // Crisp illuminated front face strictly facing approaching driver (+Z)
     const boardMat = new THREE.MeshBasicMaterial({ map: texture });
-    const boardGeo = new THREE.BoxGeometry(8.5, 4.25, 0.3);
-    const board = new THREE.Mesh(boardGeo, boardMat);
-    board.position.set(x, 5.8, 0);
-    board.rotation.y = x < 0 ? 0.2 : -0.2;
-    group.add(board);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(7.4, 3.6), boardMat);
+    board.position.set(0, 0, 0.14);
+    signPivot.add(board);
 
-    // Glowing Semi-Transparent Holographic Aura Plane
-    const auraGeo = new THREE.PlaneGeometry(9.2, 4.8);
-    const auraMesh = new THREE.Mesh(auraGeo, this.hologramAuraMat);
-    auraMesh.position.set(x, 5.8, x < 0 ? 0.16 : -0.16);
-    auraMesh.rotation.y = x < 0 ? 0.2 : -0.2;
-    group.add(auraMesh);
+    // Top & bottom neon accent rails
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.12, 0.28), this.maglevRailMat);
+    topRail.position.set(0, 2.02, 0.04);
+    signPivot.add(topRail);
+    const botRail = new THREE.Mesh(new THREE.BoxGeometry(7.9, 0.12, 0.28), this.maglevRailMat);
+    botRail.position.set(0, -2.02, 0.04);
+    signPivot.add(botRail);
 
-    // Holographic Emitter Projector Rails (Top & Bottom)
-    [-2.2, 2.2].forEach(ey => {
-      const rail = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 8.8, 8),
-        this.maglevRailMat
-      );
-      rail.rotation.z = Math.PI / 2;
-      rail.position.set(x, 5.8 + ey, 0.1);
-      rail.rotation.y = x < 0 ? 0.2 : -0.2;
-      group.add(rail);
-    });
+    group.add(signPivot);
 
-    // Carbon-fiber Support Pylon
-    const pylonMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.8 });
-    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 4.0, 8), pylonMat);
-    pylon.position.set(x, 2.0, 0);
+    // Tall grounded support pylon
+    const pylonMat = new THREE.MeshBasicMaterial({ color: 0x1e293b });
+    const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 6.2, 8), pylonMat);
+    pylon.position.set(safeX, 2.9, 0);
     group.add(pylon);
 
     parent.add(group);
     this.holographicBillboards.push({
       group,
       boardMesh: board,
-      auraMesh,
+      auraMesh: null,
       boardMat,
       adIndex,
       glitchTimer: 0
@@ -2100,21 +2278,52 @@ export class WorldManager {
     this.scene.add(this._roadInstanced);
     this._worldInstancedMeshes.push(this._roadInstanced);
 
-    // 2. Instanced Roadside Buildings (1 draw call)
+    // 2. Textured Instanced Roadside Buildings (2 draw calls total — glowing cyan & amber windows!)
     if (this._instancedBuildings.length > 0) {
-      const bGeo = new THREE.BoxGeometry(1, 1, 1);
-      const bMat = createSurfaceMaterial(THREE, this.tierConfig, { color: 0xffffff, roughness: 0.85 });
-      this._buildingInstanced = new THREE.InstancedMesh(bGeo, bMat, this._instancedBuildings.length);
-      this._buildingInstanced.frustumCulled = false;
-      this._buildingInstanced.visible = !isCanyon;
-      const c0 = new THREE.Color(0x0e1726);
-      const c1 = new THREE.Color(0x162238);
+      this._instancedBuildingsA = [];
+      this._instancedBuildingsB = [];
       for (let i = 0; i < this._instancedBuildings.length; i++) {
-        this._buildingInstanced.setColorAt(i, this._instancedBuildings[i].colorIdx === 0 ? c0 : c1);
+        const b = this._instancedBuildings[i];
+        if (b.colorIdx === 0) this._instancedBuildingsA.push(b);
+        else this._instancedBuildingsB.push(b);
       }
-      if (this._buildingInstanced.instanceColor) this._buildingInstanced.instanceColor.needsUpdate = true;
-      this.scene.add(this._buildingInstanced);
-      this._worldInstancedMeshes.push(this._buildingInstanced);
+      const bGeo = new THREE.BoxGeometry(1, 1, 1);
+      if (this._instancedBuildingsA.length > 0) {
+        this._buildingInstancedA = new THREE.InstancedMesh(bGeo, this.buildingMaterials[0], this._instancedBuildingsA.length);
+        this._buildingInstancedA.frustumCulled = false;
+        this._buildingInstancedA.visible = !isCanyon;
+        this.scene.add(this._buildingInstancedA);
+        this._worldInstancedMeshes.push(this._buildingInstancedA);
+      }
+      if (this._instancedBuildingsB.length > 0) {
+        this._buildingInstancedB = new THREE.InstancedMesh(bGeo, this.buildingMaterials[1], this._instancedBuildingsB.length);
+        this._buildingInstancedB.frustumCulled = false;
+        this._buildingInstancedB.visible = !isCanyon;
+        this.scene.add(this._buildingInstancedB);
+        this._worldInstancedMeshes.push(this._buildingInstancedB);
+      }
+    }
+
+    // 2b. Living Sky Hover-Traffic Lights (F2 — 1 draw call for distant flying neon lights)
+    if (!this._flyingLightsMesh) {
+      const fGeo = new THREE.BoxGeometry(2.6, 0.25, 0.8);
+      const fMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      this._flyingLightsData = [
+        { x: -24, y: 26, z: -40, vx: 18, color: 0x00f0ff },
+        { x: 26, y: 31, z: -75, vx: -15, color: 0xff2a85 },
+        { x: -18, y: 36, z: -110, vx: 22, color: 0xffea00 },
+        { x: 20, y: 24, z: -130, vx: -20, color: 0x00ff88 }
+      ];
+      this._flyingLightsMesh = new THREE.InstancedMesh(fGeo, fMat, this._flyingLightsData.length);
+      this._flyingLightsMesh.frustumCulled = false;
+      this._flyingLightsMesh.visible = !isCanyon;
+      const fc = new THREE.Color();
+      for (let i = 0; i < this._flyingLightsData.length; i++) {
+        fc.setHex(this._flyingLightsData[i].color);
+        this._flyingLightsMesh.setColorAt(i, fc);
+      }
+      if (this._flyingLightsMesh.instanceColor) this._flyingLightsMesh.instanceColor.needsUpdate = true;
+      this.scene.add(this._flyingLightsMesh);
     }
 
     // 3. Instanced Canyon Cliffs (1 draw call)
@@ -2163,16 +2372,42 @@ export class WorldManager {
       this._roadInstanced.instanceMatrix.needsUpdate = true;
     }
 
-    if (this._buildingInstanced && this._buildingInstanced.visible) {
+    if (this._buildingInstancedA && this._buildingInstancedA.visible && this._instancedBuildingsA) {
       dummy.rotation.set(0, 0, 0);
-      for (let i = 0; i < this._instancedBuildings.length; i++) {
-        const b = this._instancedBuildings[i];
+      for (let i = 0; i < this._instancedBuildingsA.length; i++) {
+        const b = this._instancedBuildingsA[i];
         dummy.position.set(b.x, b.y, this.segments[b.segIndex].position.z + b.z);
         dummy.scale.set(b.sx, b.sy, b.sz);
         dummy.updateMatrix();
-        this._buildingInstanced.setMatrixAt(i, dummy.matrix);
+        this._buildingInstancedA.setMatrixAt(i, dummy.matrix);
       }
-      this._buildingInstanced.instanceMatrix.needsUpdate = true;
+      this._buildingInstancedA.instanceMatrix.needsUpdate = true;
+    }
+    if (this._buildingInstancedB && this._buildingInstancedB.visible && this._instancedBuildingsB) {
+      dummy.rotation.set(0, 0, 0);
+      for (let i = 0; i < this._instancedBuildingsB.length; i++) {
+        const b = this._instancedBuildingsB[i];
+        dummy.position.set(b.x, b.y, this.segments[b.segIndex].position.z + b.z);
+        dummy.scale.set(b.sx, b.sy, b.sz);
+        dummy.updateMatrix();
+        this._buildingInstancedB.setMatrixAt(i, dummy.matrix);
+      }
+      this._buildingInstancedB.instanceMatrix.needsUpdate = true;
+    }
+    if (this._flyingLightsMesh && this._flyingLightsMesh.visible && this._flyingLightsData) {
+      const fdt = 0.016;
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      for (let i = 0; i < this._flyingLightsData.length; i++) {
+        const fl = this._flyingLightsData[i];
+        fl.x += fl.vx * fdt;
+        if (fl.x > 48) fl.x = -48;
+        if (fl.x < -48) fl.x = 48;
+        dummy.position.set(fl.x, fl.y, fl.z);
+        dummy.updateMatrix();
+        this._flyingLightsMesh.setMatrixAt(i, dummy.matrix);
+      }
+      this._flyingLightsMesh.instanceMatrix.needsUpdate = true;
     }
 
     if (this._cliffInstanced && this._cliffInstanced.visible) {
@@ -2326,7 +2561,7 @@ export class WorldManager {
       core.position.y = 6.75;
       group.add(core);
 
-      const initX = [-12.0, 5.0, -4.0][d];
+      const initX = [-17.5, 17.5, -16.5][d];
       const initZ = -60 - d * 75;
       group.position.set(initX, 0, initZ);
       group.userData = {
@@ -2576,7 +2811,7 @@ export class WorldManager {
     // 0.1 Progressive Day-to-Sunset-to-Night Lighting Cycle
     this.updateLightingCycle(currentDistance, dt);
 
-    // 0.2 Day 11: Wet Asphalt Surface Friction & Specular Reflection Dynamics
+    // 0.2 Day 11: Wet Asphalt Surface Friction, Specular & Rain-Only Ripple Shader
     const wantsWet = (this.weatherType === 'rain' || this.currentTheme === 'neotokyo');
     this.targetWetness = wantsWet ? 1.0 : 0.0;
     this.roadWetness += (this.targetWetness - this.roadWetness) * Math.min(1.0, dt * 2.5);
@@ -2584,75 +2819,32 @@ export class WorldManager {
       this.roadMaterial.roughness = THREE.MathUtils.lerp(this.baseRoadRoughness, this.wetRoadRoughness, this.roadWetness);
       this.roadMaterial.metalness = THREE.MathUtils.lerp(this.baseRoadMetalness, this.wetRoadMetalness, this.roadWetness);
     }
+    if (this._rainShaderUniforms) {
+      // Strictly active ONLY when raining! Zero shader ripple cost in Midnight/Canyon/Arctic
+      this._rainShaderUniforms.uRainMix.value = this.weatherType === 'rain' ? this.roadWetness : 0.0;
+      this._rainShaderUniforms.uTime.value = now;
+    }
 
-    // 0.3 Day 11: Holographic Billboard Scanning & Chromatic Glitch Cycles
+    // Animated Emissive Skyline Pulse (zero per-frame material clone)
+    if (this.buildingMaterials && this.buildingMaterials.length >= 2) {
+      const pulse = 0.20 + Math.sin(now * 1.1) * 0.04;
+      if (this.buildingMaterials[0].emissiveIntensity !== undefined) this.buildingMaterials[0].emissiveIntensity = pulse;
+      if (this.buildingMaterials[1].emissiveIntensity !== undefined) this.buildingMaterials[1].emissiveIntensity = pulse + 0.03;
+    }
+
+    // 0.3 Holographic Billboards, Monorail & Biome Props
     this.updateHolograms(dt, now);
-
-    // 0.4 Day 11: Elevated Monorail Train Overhead Cruising & Wrap Cycles
     this.updateMonorail(dt, speed, playerZ);
-
-    // 0.5 Day 12: Canyon & Arctic Biome Props (Dust Devils, Tumbleweeds, Black Ice & Cat's Eyes)
     this.updateBiomeProps(dt, speed, playerX, playerZ, currentDistance, callbacks);
 
-    // 1. Dynamic Weather Particle Physics & Recycling — HIDDEN inside tunnels & Showroom!
+    // 1. GPU Vertex-Shader Weather Particles (0 CPU vertex loop!)
     const hideWeather = Boolean(this.isInsideTunnel || callbacks.inShowroom);
     if (this.rainMesh) this.rainMesh.visible = (this.weatherType === 'rain' && !hideWeather);
     if (this.weatherParticles) this.weatherParticles.visible = (this.weatherType === 'snow' && !hideWeather);
-
-    if (this.weatherType === 'rain' && !hideWeather && this.rainMesh && this.rainPositions) {
-      const pos = this.rainPositions;
-      const vel = this.rainVelocities;
-      const lens = this.rainLengths;
-      const stretch = 1.0 + Math.min(1.4, kmh / 140.0);
-
-      for (let i = 0; i < this.rainDropCount; i++) {
-        const i6 = i * 6;
-        const i3 = i * 3;
-
-        // Head position update
-        pos[i6] += vel[i3] * dt;
-        pos[i6 + 1] += vel[i3 + 1] * dt;
-        pos[i6 + 2] += (vel[i3 + 2] + speed) * dt;
-
-        // Tail position matches head + streak offset slanted by forward speed
-        pos[i6 + 3] = pos[i6] - vel[i3] * 0.022;
-        pos[i6 + 4] = pos[i6 + 1] + lens[i] * stretch;
-        pos[i6 + 5] = pos[i6 + 2] - (vel[i3 + 2] + speed) * 0.028 * stretch;
-
-        // Recycle raindrops hitting asphalt or passing behind camera
-        if (pos[i6 + 1] < 0 || pos[i6 + 2] > 20) {
-          const rx = (Math.random() - 0.5) * 60;
-          const ry = Math.random() * 24 + 14;
-          const rz = -Math.random() * 90 - 10;
-          pos[i6] = rx;
-          pos[i6 + 1] = ry;
-          pos[i6 + 2] = rz;
-          pos[i6 + 3] = rx - vel[i3] * 0.022;
-          pos[i6 + 4] = ry + lens[i] * stretch;
-          pos[i6 + 5] = rz - (vel[i3 + 2] + speed) * 0.028 * stretch;
-        }
-      }
-      this.rainMesh.geometry.attributes.position.needsUpdate = true;
-    } else if (this.weatherType === 'snow' && this.weatherParticles && this.weatherPositions) {
-      // 2. Arctic Blizzard Swirling Particle Dynamics with Turbulent Crosswind
-      const pos = this.weatherPositions;
-      const vel = this.weatherVelocities;
-      const blizzardCrosswind = -14.0 + Math.sin(now * 2.8) * 4.5;
-
-      for (let i = 0; i < this.weatherParticleCount; i++) {
-        const idx = i * 3;
-        pos[idx] += (vel[idx] + blizzardCrosswind * 0.45) * dt;
-        pos[idx + 1] += vel[idx + 1] * dt;
-        pos[idx + 2] += (vel[idx + 2] + speed) * dt;
-
-        // Recycle snow particles with diagonal crosswind drift
-        if (pos[idx + 1] < 0 || pos[idx + 2] > 18 || pos[idx] < -35) {
-          pos[idx] = (Math.random() - 0.5) * 55 + 10;
-          pos[idx + 1] = Math.random() * 22 + 8;
-          pos[idx + 2] = -Math.random() * 90 - 10;
-        }
-      }
-      this.weatherParticles.geometry.attributes.position.needsUpdate = true;
+    if (this._gpuWeatherUniforms && !hideWeather) {
+      this._gpuWeatherUniforms.uTime.value = now;
+      this._gpuWeatherUniforms.uTravelZ.value += speed * dt;
+      this._gpuWeatherUniforms.uStretch.value = 1.0 + Math.min(1.4, kmh / 140.0);
     }
 
     // 3. Asphalt Water Spray Plumes Trailing Rear Tires (> 140 km/h)
@@ -2917,6 +3109,11 @@ export class WorldManager {
     this.hemiLight.color.copy(this._targetHemiSky);
     this.hemiLight.groundColor.copy(this._targetHemiGround);
 
+    // Preserve explicit biome atmosphere (Canyon, Neo-Tokyo, Arctic, Midnight) instead of clobbering sky!
+    if (this._biomeLocked && this.currentTheme && this.currentTheme !== 'cyberpunk') {
+      return;
+    }
+
     // Sky shader gradient uniforms
     if (this.skyMat && this.skyMat.uniforms) {
       this._targetSkyTop.copy(fromState.skyTop).lerp(toState.skyTop, smoothT);
@@ -2931,15 +3128,16 @@ export class WorldManager {
     if (this.scene.fog) {
       this._targetFogColor.copy(fromState.fogColor).lerp(toState.fogColor, smoothT);
       if (this.tunnelTransition > 0.01) {
-        this._targetFogColor.lerp(new THREE.Color(0x120c08), this.tunnelTransition * 0.85);
+        this._targetFogColor.lerp(this._tunnelFogColor, this.tunnelTransition * 0.85);
       }
       this.scene.fog.color.copy(this._targetFogColor);
     }
 
-    // Celestial Sun Disc
+    // Celestial Sun Disc (keep strictly inside cameraFar via _syncSkyToCameraFar!)
     if (this.sunMesh) {
+      const camFar = (this.tierConfig && this.tierConfig.cameraFar) ? this.tierConfig.cameraFar : 300;
       const sunP = this.dirLight.position;
-      this.sunMesh.position.set(sunP.x * 1.5, Math.max(-20, sunP.y * 1.2), -220);
+      this.sunMesh.position.set(sunP.x * 1.15, Math.max(-10, sunP.y * 0.85), -Math.floor(camFar * 0.72));
       this.sunMesh.material.color.copy(this._targetSunColor);
       this.sunMesh.visible = (sunP.y > -10 && this.tunnelTransition < 0.9);
     }
@@ -3002,7 +3200,83 @@ export class WorldManager {
       catEyes: {
         totalReflectors: this.roadReflectors ? this.roadReflectors.length : 0,
         activeGlintCount: this.activeCatEyesCount || 0
-      }
+      },
+      rainShaderActive: Boolean(this._rainShaderUniforms && this._rainShaderUniforms.uRainMix.value > 0.01),
+      gpuParticles: Boolean(this.rainMat && this.rainMat.isShaderMaterial)
     };
+  }
+
+  // =========================================================
+  // HALF-RES PLANAR ROAD REFLECTIONS (High Tier / Opt-In)
+  // =========================================================
+  initPlanarReflection(renderer) {
+    if (!renderer || this.planarReflectionRT) return;
+    const w = Math.max(200, Math.floor((window.innerWidth || 1280) * 0.35));
+    const h = Math.max(120, Math.floor((window.innerHeight || 720) * 0.35));
+    this.planarReflectionRT = new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.LinearFilter,
+      magFilter: THREE.LinearFilter
+    });
+    this._planarCamera = new THREE.PerspectiveCamera();
+    const planeGeo = new THREE.PlaneGeometry(this.roadWidth, 160);
+    planeGeo.rotateX(-Math.PI / 2);
+    const planeMat = new THREE.MeshBasicMaterial({
+      map: this.planarReflectionRT.texture,
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    });
+    this.planarReflectionMesh = new THREE.Mesh(planeGeo, planeMat);
+    this.planarReflectionMesh.position.set(0, 0.016, -75);
+    this.planarReflectionMesh.visible = false;
+    this.scene.add(this.planarReflectionMesh);
+  }
+
+  renderPlanarReflection(renderer, camera) {
+    if (!renderer || !camera || !this.tierConfig?.planarReflections) {
+      if (this.planarReflectionMesh) this.planarReflectionMesh.visible = false;
+      return;
+    }
+    if (!this.planarReflectionRT) this.initPlanarReflection(renderer);
+    const wetMix = Math.max(this.roadWetness || 0, this.currentTheme === 'cyberpunk' ? 0.45 : 0);
+    if (wetMix <= 0.05) {
+      this.planarReflectionMesh.visible = false;
+      return;
+    }
+    this.planarReflectionMesh.visible = false;
+    this._planarFrame = ((this._planarFrame || 0) + 1) & 1;
+    if (this._planarFrame === 1 && this._hasRenderedPlanarOnce) {
+      this.planarReflectionMesh.visible = true;
+      return;
+    }
+    this._hasRenderedPlanarOnce = true;
+    this._planarCamera.copy(camera);
+    this._planarCamera.position.y = -camera.position.y;
+    this._planarCamera.rotation.x = -camera.rotation.x;
+    this._planarCamera.rotation.z = -camera.rotation.z;
+    this._planarCamera.updateMatrixWorld();
+
+    const prevRT = renderer.getRenderTarget();
+    renderer.setRenderTarget(this.planarReflectionRT);
+    renderer.clear();
+    renderer.render(this.scene, this._planarCamera);
+    renderer.setRenderTarget(prevRT);
+
+    this.planarReflectionMesh.material.opacity = Math.min(0.26, wetMix * 0.24);
+    this.planarReflectionMesh.visible = true;
+  }
+
+  disposePlanarReflection() {
+    if (this.planarReflectionMesh) {
+      this.scene.remove(this.planarReflectionMesh);
+      this.planarReflectionMesh.geometry.dispose();
+      this.planarReflectionMesh.material.dispose();
+      this.planarReflectionMesh = null;
+    }
+    if (this.planarReflectionRT) {
+      this.planarReflectionRT.dispose();
+      this.planarReflectionRT = null;
+    }
   }
 }

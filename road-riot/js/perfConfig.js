@@ -56,12 +56,18 @@ export const TIER_CONFIGS = {
     materialType: 'lambert',
     audioProfile: 'lite',
     tunnelReverb: false,
-    atmosphereLoops: false
+    atmosphereLoops: false,
+    granularAudio: false,
+    normalMaps: false,
+    gpuParticles: true,
+    volumetricCones: 'simple',
+    planarReflections: false,
+    shadowMapSize: 0
   },
   mid: {
     id: 'mid',
     label: 'MID',
-    maxDpr: 1.15,
+    maxDpr: 1.25,
     minDpr: 0.90,
     antialias: false,
     precision: 'mediump',
@@ -69,7 +75,7 @@ export const TIER_CONFIGS = {
     shadowMap: false,
     bloom: false,
     pmrem: false,
-    anisotropy: 2,
+    anisotropy: 4,
     segments: 20,
     cameraFar: 300,
     fogNear: 95,
@@ -113,7 +119,13 @@ export const TIER_CONFIGS = {
     materialType: 'standard',
     audioProfile: 'active',
     tunnelReverb: 'tunnel-only',
-    atmosphereLoops: true
+    atmosphereLoops: true,
+    granularAudio: true,
+    normalMaps: true,
+    gpuParticles: true,
+    volumetricCones: 'fresnel',
+    planarReflections: false,
+    shadowMapSize: 0
   },
   high: {
     id: 'high',
@@ -124,8 +136,8 @@ export const TIER_CONFIGS = {
     precision: 'highp',
     toneMapping: true,
     shadowMap: true,
-    bloom: false,
-    pmrem: false,
+    bloom: true,
+    pmrem: true,
     anisotropy: 4,
     segments: 30,
     cameraFar: 480,
@@ -170,7 +182,13 @@ export const TIER_CONFIGS = {
     materialType: 'physical',
     audioProfile: 'full',
     tunnelReverb: 'tunnel-only',
-    atmosphereLoops: true
+    atmosphereLoops: true,
+    granularAudio: true,
+    normalMaps: true,
+    gpuParticles: true,
+    volumetricCones: 'fresnel',
+    planarReflections: true,
+    shadowMapSize: 1024
   }
 };
 
@@ -189,17 +207,11 @@ export function getTierConfig(rawTier = 'high') {
 export function detectDefaultQualityTier(renderer = null) {
   if (typeof window === 'undefined') return 'high';
 
-  // Mobile / coarse pointer defaults to Potato PC tier for stable frame rates
-  const isMobile = (
-    (window.matchMedia && (window.matchMedia('(max-width: 768px)').matches || window.matchMedia('(pointer: coarse)').matches)) ||
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '')
-  );
-  if (isMobile) return 'potato';
-
-  // Low CPU core count or low device memory -> Potato
+  // Reserve Potato strictly for genuinely weak memory/cores or software/legacy GPUs.
+  // Modern phones and normal laptops default to vibrant 'mid' with smooth DPR scaling!
   const cores = Number(navigator.hardwareConcurrency) || 4;
   const memGb = Number(navigator.deviceMemory) || 8;
-  if (cores <= 4 || memGb <= 4) return 'potato';
+  if (cores <= 2 || memGb <= 2) return 'potato';
 
   // Inspect GPU string when available
   if (renderer && typeof renderer.getContext === 'function') {
@@ -228,6 +240,7 @@ export function createSurfaceMaterial(THREE, tierConfig, opts = {}) {
   if (opts.emissiveIntensity !== undefined) base.emissiveIntensity = opts.emissiveIntensity;
 
   if (type === 'lambert') {
+    if (opts.alphaMap) base.alphaMap = opts.alphaMap;
     return new THREE.MeshLambertMaterial(base);
   }
   const std = {
@@ -235,6 +248,11 @@ export function createSurfaceMaterial(THREE, tierConfig, opts = {}) {
     roughness: opts.roughness !== undefined ? opts.roughness : 0.4,
     metalness: opts.metalness !== undefined ? opts.metalness : 0.4
   };
+  if (opts.normalMap && tierConfig?.normalMaps) {
+    std.normalMap = opts.normalMap;
+    if (opts.normalScale) std.normalScale = opts.normalScale;
+  }
+  if (opts.alphaMap) std.alphaMap = opts.alphaMap;
   if (type === 'physical' && tierConfig.allowClearcoat && (opts.clearcoat || 0) > 0) {
     return new THREE.MeshPhysicalMaterial({
       ...std,
@@ -267,4 +285,70 @@ export function getSharedGlowTexture(THREE) {
   _sharedGlowTex = new THREE.CanvasTexture(c);
   _sharedGlowTex.colorSpace = THREE.SRGBColorSpace;
   return _sharedGlowTex;
+}
+
+let _asphaltNormalTex = null;
+export function getAsphaltNormalMap(THREE) {
+  if (_asphaltNormalTex) return _asphaltNormalTex;
+  if (typeof document === 'undefined' || !document.createElement) {
+    _asphaltNormalTex = new THREE.Texture();
+    return _asphaltNormalTex;
+  }
+  const size = 128;
+  const h = new Float32Array(size * size);
+  for (let i = 0; i < h.length; i++) {
+    // Deterministic micro-aggregate asphalt grain
+    const s = Math.sin(i * 12.9898 + 78.233) * 43758.5453;
+    h[i] = s - Math.floor(s);
+  }
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  const strength = 1.6;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const xL = h[y * size + ((x - 1 + size) % size)];
+      const xR = h[y * size + ((x + 1) % size)];
+      const yU = h[((y - 1 + size) % size) * size + x];
+      const yD = h[((y + 1) % size) * size + x];
+      let nx = (xL - xR) * strength;
+      let ny = (yU - yD) * strength;
+      const nz = 1.0;
+      const len = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+      const idx = (y * size + x) * 4;
+      img.data[idx] = Math.round(((nx / len) * 0.5 + 0.5) * 255);
+      img.data[idx + 1] = Math.round(((ny / len) * 0.5 + 0.5) * 255);
+      img.data[idx + 2] = Math.round(((nz / len) * 0.5 + 0.5) * 255);
+      img.data[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  _asphaltNormalTex = new THREE.CanvasTexture(c);
+  _asphaltNormalTex.wrapS = THREE.RepeatWrapping;
+  _asphaltNormalTex.wrapT = THREE.RepeatWrapping;
+  _asphaltNormalTex.repeat.set(6, 18);
+  return _asphaltNormalTex;
+}
+
+let _softAlphaTex = null;
+export function getSoftAlphaMap(THREE) {
+  if (_softAlphaTex) return _softAlphaTex;
+  if (typeof document === 'undefined' || !document.createElement) {
+    _softAlphaTex = new THREE.Texture();
+    return _softAlphaTex;
+  }
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, '#ffffff');
+  grad.addColorStop(0.55, '#aaaaaa');
+  grad.addColorStop(1, '#000000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  _softAlphaTex = new THREE.CanvasTexture(c);
+  return _softAlphaTex;
 }

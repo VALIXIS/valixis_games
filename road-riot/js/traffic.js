@@ -26,14 +26,29 @@ export function calculateVehicleLod(distToPlayer, threshold = 75) {
 }
 
 // Shared static low-poly traffic & obstacle/collectible geometries/materials (zero per-spawn allocs!)
-const SHARED_TRAFFIC_DARK_MAT = new THREE.MeshBasicMaterial({ color: 0x111622 });
+const SHARED_TRAFFIC_DARK_MAT = new THREE.MeshPhongMaterial({ color: 0x0f172a, shininess: 60, specular: 0x64748b });
+const SHARED_TRAFFIC_HEAD_MAT = new THREE.MeshBasicMaterial({ color: 0xe0f2fe });
+const SHARED_TRAFFIC_POLICE_RED = new THREE.MeshBasicMaterial({ color: 0xff2244 });
+const SHARED_TRAFFIC_POLICE_BLUE = new THREE.MeshBasicMaterial({ color: 0x00d9ff });
+const SHARED_TRAFFIC_AMBER = new THREE.MeshBasicMaterial({ color: 0xffb800 });
+const SHARED_TRAFFIC_RIVAL_ACCENT = new THREE.MeshBasicMaterial({ color: 0xff2a85 });
 const SHARED_LOWPOLY_GEOS = {
   tank: (() => { const g = new THREE.CylinderGeometry(1.0, 1.0, 6.4, 8); g.rotateX(Math.PI / 2); return g; })(),
   tankCab: new THREE.BoxGeometry(2.3, 1.8, 2.5),
   trailer: new THREE.BoxGeometry(2.4, 2.4, 6.0),
   truckCab: new THREE.BoxGeometry(2.3, 1.8, 2.4),
-  carChassis: new THREE.BoxGeometry(2.2, 0.55, 4.4),
-  carCabin: new THREE.BoxGeometry(1.6, 0.52, 2.1),
+  carChassis: new THREE.BoxGeometry(2.15, 0.52, 4.4),
+  carCabin: new THREE.BoxGeometry(1.68, 0.48, 2.05),
+  sportsChassis: new THREE.BoxGeometry(2.22, 0.42, 4.55),
+  sportsCabin: new THREE.BoxGeometry(1.56, 0.36, 1.85),
+  sportsWing: new THREE.BoxGeometry(2.05, 0.06, 0.30),
+  suvChassis: new THREE.BoxGeometry(2.26, 0.68, 4.7),
+  suvCabin: new THREE.BoxGeometry(1.98, 0.72, 3.0),
+  roofBarHalf: new THREE.BoxGeometry(0.58, 0.14, 0.24),
+  taxiSign: new THREE.BoxGeometry(0.68, 0.16, 0.28),
+  stripeBar: new THREE.BoxGeometry(2.30, 0.16, 2.6),
+  headStrip: new THREE.BoxGeometry(1.78, 0.10, 0.08),
+  tailStrip: new THREE.BoxGeometry(1.9, 0.14, 0.08),
   barrel: new THREE.CylinderGeometry(0.38, 0.38, 1.1, 10),
   barrelStripe: new THREE.CylinderGeometry(0.39, 0.39, 0.25, 10),
   barrier: new THREE.BoxGeometry(3.2, 0.8, 0.3),
@@ -49,27 +64,35 @@ const SHARED_OBSTACLE_MATS = {
   barrier: new THREE.MeshBasicMaterial({ color: 0xff5500 }),
   strip: new THREE.MeshBasicMaterial({ color: 0x1e293b }),
   spike: new THREE.MeshBasicMaterial({ color: 0xff0033 }),
-  coin: new THREE.MeshBasicMaterial({ color: 0xffcc22 }),
-  collectibleRing: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.5 })
+  coin: new THREE.MeshBasicMaterial({ color: 0xffd633 }),
+  collectibleRing: new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.5 }),
+  tailGlow: new THREE.MeshBasicMaterial({ color: 0xff2244 })
 };
 const _lowPolyBodyMats = new Map();
 function getLowPolyBodyMat(color) {
   let m = _lowPolyBodyMats.get(color);
   if (!m) {
-    m = new THREE.MeshBasicMaterial({ color });
+    // Satin Phong body shading gives real shape depth under night fog without flat unlit boxes
+    m = new THREE.MeshPhongMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.09,
+      shininess: 35,
+      specular: 0x3a4a5e
+    });
     _lowPolyBodyMats.set(color, m);
   }
   return m;
 }
 
 /**
- * Builds ultra-lightweight low-poly hull geometry for distant traffic entities.
- * Eliminates wheels, rims, headlights, taillights, dynamic shadows, and sub-mesh traversals.
+ * Builds distinct lightweight low-poly silhouettes for traffic vehicles across all tiers.
+ * Reuses shared geometries & cached Phong materials (0 per-spawn memory leaks).
  */
 export function buildLowPolyVehicleMesh(type, color = 0x3366cc, isTruck = false, isTanker = false) {
   const group = new THREE.Group();
   group.name = 'lodFarGroup';
-
+  const t = String(type || 'sedan').toLowerCase();
   const bodyMat = getLowPolyBodyMat(color);
 
   if (isTanker) {
@@ -88,15 +111,65 @@ export function buildLowPolyVehicleMesh(type, color = 0x3366cc, isTruck = false,
     const cab = new THREE.Mesh(SHARED_LOWPOLY_GEOS.truckCab, SHARED_TRAFFIC_DARK_MAT);
     cab.position.set(0, 1.1, 2.8);
     group.add(cab);
+  } else if (t === 'sports' || t === 'rival') {
+    const chassis = new THREE.Mesh(SHARED_LOWPOLY_GEOS.sportsChassis, bodyMat);
+    chassis.position.y = 0.44;
+    group.add(chassis);
+
+    const cabin = new THREE.Mesh(SHARED_LOWPOLY_GEOS.sportsCabin, SHARED_TRAFFIC_DARK_MAT);
+    cabin.position.set(0, 0.80, 0.18);
+    group.add(cabin);
+
+    const wing = new THREE.Mesh(SHARED_LOWPOLY_GEOS.sportsWing, t === 'rival' ? SHARED_TRAFFIC_RIVAL_ACCENT : SHARED_TRAFFIC_DARK_MAT);
+    wing.position.set(0, 0.88, 2.02);
+    group.add(wing);
+  } else if (t === 'suv' || t === 'van' || t === 'delivery' || t === 'ambulance') {
+    const chassis = new THREE.Mesh(SHARED_LOWPOLY_GEOS.suvChassis, bodyMat);
+    chassis.position.y = 0.58;
+    group.add(chassis);
+
+    const cabin = new THREE.Mesh(SHARED_LOWPOLY_GEOS.suvCabin, SHARED_TRAFFIC_DARK_MAT);
+    cabin.position.set(0, 1.24, 0.15);
+    group.add(cabin);
+
+    if (t === 'ambulance') {
+      const stripe = new THREE.Mesh(SHARED_LOWPOLY_GEOS.stripeBar, SHARED_TRAFFIC_POLICE_RED);
+      stripe.position.set(0, 0.96, 0.15);
+      group.add(stripe);
+    }
   } else {
+    // Classic 3-box sedan / taxi / police silhouette
     const chassis = new THREE.Mesh(SHARED_LOWPOLY_GEOS.carChassis, bodyMat);
-    chassis.position.y = 0.5;
+    chassis.position.y = 0.50;
     group.add(chassis);
 
     const cabin = new THREE.Mesh(SHARED_LOWPOLY_GEOS.carCabin, SHARED_TRAFFIC_DARK_MAT);
-    cabin.position.set(0, 0.96, 0.1);
+    cabin.position.set(0, 0.96, 0.08);
     group.add(cabin);
+
+    if (t === 'taxi') {
+      const sign = new THREE.Mesh(SHARED_LOWPOLY_GEOS.taxiSign, SHARED_TRAFFIC_AMBER);
+      sign.position.set(0, 1.28, 0.05);
+      group.add(sign);
+    } else if (t === 'police') {
+      const redBar = new THREE.Mesh(SHARED_LOWPOLY_GEOS.roofBarHalf, SHARED_TRAFFIC_POLICE_RED);
+      redBar.position.set(-0.30, 1.27, 0.05);
+      group.add(redBar);
+      const blueBar = new THREE.Mesh(SHARED_LOWPOLY_GEOS.roofBarHalf, SHARED_TRAFFIC_POLICE_BLUE);
+      blueBar.position.set(0.30, 1.27, 0.05);
+      group.add(blueBar);
+    }
   }
+
+  const endZ = (isTruck || isTanker) ? 4.02 : (t === 'suv' || t === 'van' || t === 'delivery' || t === 'ambulance' ? 2.36 : 2.22);
+  // Crisp white front headlight bar & glowing red rear tailbar for instant readability at 250+ KM/H
+  const head = new THREE.Mesh(SHARED_LOWPOLY_GEOS.headStrip, SHARED_TRAFFIC_HEAD_MAT);
+  head.position.set(0, 0.48, -endZ);
+  group.add(head);
+
+  const tail = new THREE.Mesh(SHARED_LOWPOLY_GEOS.tailStrip, SHARED_OBSTACLE_MATS.tailGlow);
+  tail.position.set(0, 0.58, endZ);
+  group.add(tail);
 
   return group;
 }
@@ -284,7 +357,7 @@ export function calculatePursuitSpeed(isInterceptor, isPolice, heatLevel = 1, cu
   if (!isPolice) return currentSpeed;
 
   if (isInterceptor || heatLevel >= 2) {
-    // High-Speed Tactical Interceptor (★2 - ★5)
+    // High-Speed Tactical Interceptor (Heat 2 - 5)
     // relZ = interceptorZ - playerZ (interceptor is behind player when relZ > 2.0 in track space)
     if (relZ > 2.0) {
       // Trailing behind: surge to close distance and pull alongside
@@ -298,7 +371,7 @@ export function calculatePursuitSpeed(isInterceptor, isPolice, heatLevel = 1, cu
     return playerSpeed;
   }
 
-  // Standard Highway Patrol Cruiser (★1)
+  // Standard Highway Patrol Cruiser (Heat 1)
   if (relZ > 8.0) {
     return Math.min(30, playerSpeed + 1.5);
   }
@@ -503,10 +576,56 @@ export class TrafficManager {
     this.collectibles = [];
     this.particles = [];
 
-    this.trafficTimer = 2.6;
+    this.trafficTimer = 0.85;
     this.obstacleTimer = 5.0; // Hero first-400m grace window
     this.collectibleTimer = 2.0;
     this.roadblockTimer = 14.0;
+  }
+
+  /**
+   * Seeds 3 well-spaced traffic vehicles immediately on startRun() so the highway
+   * feels alive on frame 1 while keeping the center hero coin line completely clear.
+   */
+  seedInitialTraffic() {
+    const seeds = [
+      { lane: 6, z: -64, type: 'sedan', speed: 20 },
+      { lane: -6, z: -96, type: 'sports', speed: 23 },
+      { lane: 6, z: -128, type: 'suv', speed: 19 }
+    ];
+    for (let i = 0; i < seeds.length; i++) {
+      const s = seeds[i];
+      const mesh = this.buildVehicleMesh(s.type, false, false, false, false);
+      mesh.position.set(s.lane, 0, s.z);
+      this.scene.add(mesh);
+      const initLod = calculateVehicleLod(s.z - (-8), this.tierConfig?.lodThreshold || 45);
+      if (mesh.userData.lodNear && mesh.userData.lodFar) {
+        mesh.userData.lodNear.visible = (initLod === 'near');
+        mesh.userData.lodFar.visible = (initLod === 'far');
+      }
+      this.vehicles.push({
+        mesh,
+        currentLod: initLod,
+        lane: s.lane,
+        targetLane: s.lane,
+        pendingTargetLane: s.lane,
+        signalDir: 0,
+        signalTimer: 0,
+        speed: s.speed,
+        baseSpeed: s.speed,
+        length: 4.6,
+        width: 2.2,
+        isRival: false,
+        isPolice: false,
+        isInterceptor: false,
+        isTruck: false,
+        isTanker: false,
+        nearMissAwarded: false,
+        hit: false,
+        evaded: false,
+        isAirborne: false,
+        vy: 0
+      });
+    }
   }
 
   spawnTraffic(currentDistance) {
@@ -679,12 +798,12 @@ export class TrafficManager {
               origMap.colorSpace = THREE.SRGBColorSpace;
               origMap.anisotropy = this.tierConfig.anisotropy || 1;
             }
-            const matKey = `glb_${type}_${origMap ? origMap.uuid : 'nomap'}`;
+            const matKey = `glb_${type}_${carColor.toString(16)}_${origMap ? origMap.uuid : 'nomap'}`;
             node.material = this._getSharedMat(matKey, {
               map: origMap,
-              color: 0xffffff,
-              roughness: 0.30,
-              metalness: 0.45
+              color: isPolice ? 0x111827 : (isRival ? 0xff2a85 : carColor),
+              roughness: 0.34,
+              metalness: 0.40
             });
           }
         });
@@ -792,36 +911,41 @@ export class TrafficManager {
     if (!this.sharedShadowTex && typeof document !== 'undefined') {
       this.sharedShadowTex = this.createContactShadowTexture();
     }
-    const shadowGeo = new THREE.PlaneGeometry(width, length);
-    shadowGeo.rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      map: this.sharedShadowTex || undefined,
-      transparent: true,
-      opacity: 0.74,
-      depthWrite: false
-    });
-    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+    if (!this._sharedShadowGeo) {
+      this._sharedShadowGeo = new THREE.PlaneGeometry(1, 1);
+      this._sharedShadowGeo.rotateX(-Math.PI / 2);
+    }
+    if (!this._sharedShadowMat) {
+      this._sharedShadowMat = new THREE.MeshBasicMaterial({
+        map: this.sharedShadowTex || undefined,
+        transparent: true,
+        opacity: 0.74,
+        depthWrite: false
+      });
+    }
+    const shadowMesh = new THREE.Mesh(this._sharedShadowGeo, this._sharedShadowMat);
+    shadowMesh.scale.set(width, 1, length);
     shadowMesh.position.y = 0.014;
     group.add(shadowMesh);
   }
 
   attachTrafficLamps(parentGroup, type, isPolice, isRival) {
+    if (!this._sharedTailLampGeo) {
+      this._sharedTailLampGeo = new THREE.BoxGeometry(0.35, 0.1, 0.06);
+      this._sharedHeadLampGeo = new THREE.BoxGeometry(0.3, 0.1, 0.06);
+      this._sharedTailLampMat = new THREE.MeshBasicMaterial({ color: 0xff1644 });
+      this._sharedHeadLampMat = new THREE.MeshBasicMaterial({ color: 0xfffae0 });
+    }
     // 1. Dual Glowing Red Taillights (+Z in wrapper space = facing player)
     [-0.7, 0.7].forEach(x => {
-      const tail = new THREE.Mesh(
-        new THREE.BoxGeometry(0.35, 0.1, 0.06),
-        new THREE.MeshBasicMaterial({ color: 0xff1644 })
-      );
+      const tail = new THREE.Mesh(this._sharedTailLampGeo, this._sharedTailLampMat);
       tail.position.set(x, 0.65, 2.2);
       parentGroup.add(tail);
     });
 
     // 2. Dual Forward Xenon Headlights (-Z in wrapper space = pointing down the road)
     [-0.7, 0.7].forEach(x => {
-      const head = new THREE.Mesh(
-        new THREE.BoxGeometry(0.3, 0.1, 0.06),
-        new THREE.MeshBasicMaterial({ color: 0xfffae0 })
-      );
+      const head = new THREE.Mesh(this._sharedHeadLampGeo, this._sharedHeadLampMat);
       head.position.set(x, 0.58, -2.2);
       parentGroup.add(head);
     });
@@ -1378,16 +1502,14 @@ export class TrafficManager {
     const group = new THREE.Group();
 
     if (type === 'coin') {
+      // Always bright emissive gold — eliminates pitch-black high-metalness coin bug when PMREM is off!
       if (this.assetPrototypes && this.assetPrototypes['coin']) {
         const c = this.assetPrototypes['coin'].clone(true);
-        c.scale.setScalar(2.6);
+        c.scale.setScalar(2.8);
         c.traverse(n => {
           if (n.isMesh) {
-            n.castShadow = true;
-            if (n.material) {
-              n.material.roughness = 0.15;
-              n.material.metalness = 0.95;
-            }
+            n.castShadow = false;
+            n.material = SHARED_OBSTACLE_MATS.coin;
           }
         });
         group.add(c);
@@ -1605,7 +1727,7 @@ export class TrafficManager {
     this.trafficTimer -= dt;
     if (this.trafficTimer <= 0) {
       this.spawnTraffic(currentDistance);
-      this.trafficTimer = Math.max(0.65, 1.8 - currentDistance / 6000);
+      this.trafficTimer = Math.max(0.55, 1.45 - currentDistance / 6500);
     }
 
     this.obstacleTimer -= dt;

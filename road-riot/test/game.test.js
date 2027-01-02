@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { detectDefaultQualityTier, getTierConfig } from '../js/perfConfig.js';
 
 import {
   ProgressionManager,
@@ -1886,27 +1887,27 @@ test('UnrealBloomPass post-processing pipeline pulses bloom strength on nitro bo
   assert.ok(bloomPass.strength > 0.65, 'Bloom strength flares dynamically above 0.65 during hypersonic nitro boost');
 });
 
-test('Neo-Tokyo holographic billboards initialize glowing aura and periodic chromatic glitch cycling', () => {
+test('Neo-Tokyo holographic billboards stay grounded outside shoulders with clean dark backing and glitch cycling', () => {
   const scene = new THREE.Scene();
   const world = new WorldManager(scene);
 
   assert.ok(world.holographicBillboards.length > 0, 'Cyber holographic billboards registered in scene');
   const b = world.holographicBillboards[0];
-  assert.ok(b.auraMesh, 'Holographic aura projection plane attached to billboard');
-  assert.ok(b.auraMesh.material.transparent, 'Aura material configured for semi-transparent projection glow');
+  assert.ok(b.group, 'Billboard group attached');
+  assert.ok(Math.abs(b.group.children[0].position.x) >= 16, 'Billboard anchored safely outside highway shoulder');
 
-  // Simulate hologram animation & glitch cycle
-  world.hologramGlitchTimer = 0.15; // force glitch state
+  // Simulate hologram animation & glitch cycle (should not throw)
+  world.hologramGlitchTimer = 0.15;
   world.updateHolograms(0.016, 1.5);
-  assert.ok(b.auraMesh.material.opacity > 0.5, 'Holographic billboard pulses high opacity during chromatic glitch flare');
+  assert.ok(b.boardMat, 'Billboard has illuminated board material');
 });
 
-test('Wet asphalt shader transitions surface roughness and metalness dynamically under rain or Neo-Tokyo biome', () => {
+test('Wet asphalt shader transitions surface roughness and metalness smoothly without white glare blowout', () => {
   const scene = new THREE.Scene();
   const world = new WorldManager(scene);
 
   assert.equal(world.roadWetness, 0.0, 'Road starts in dry condition (wetness = 0.0)');
-  assert.equal(world.roadMaterial.roughness, world.baseRoadRoughness, 'Dry road has standard asphalt roughness');
+  assert.equal(world.roadMaterial.roughness, world.baseRoadRoughness, 'Dry road has balanced asphalt roughness');
 
   // Activate Neo-Tokyo biome with rain
   world.setBiome('neotokyo');
@@ -1921,8 +1922,8 @@ test('Wet asphalt shader transitions surface roughness and metalness dynamically
   const telem = world.getBiomeTelemetry();
   assert.ok(telem.wetness > 0.7, 'Asphalt surface transitioned to wet state (> 0.7)');
   assert.ok(telem.isWetAsphalt, 'isWetAsphalt flag active');
-  assert.ok(telem.asphaltRoughness < 0.20, 'Wet asphalt roughness drops down to slick specular reflection level (< 0.20)');
-  assert.ok(telem.asphaltMetalness > 0.55, 'Wet asphalt metalness increases for planar reflections (> 0.55)');
+  assert.ok(telem.asphaltRoughness < world.baseRoadRoughness && telem.asphaltRoughness >= 0.40, 'Wet asphalt gets sleeker while avoiding blown-out white glare');
+  assert.ok(telem.asphaltMetalness > world.baseRoadMetalness && telem.asphaltMetalness <= 0.25, 'Wet asphalt increases reflection moderately without blinding lanes');
 });
 
 test('Overhead elevated monorail train cruises continuously along highway guideway with loop recycling', () => {
@@ -2333,18 +2334,18 @@ test('Low-poly LOD geometry optimization (reduced polygon and mesh count)', () =
   assert.equal(truckLod.name, 'lodFarGroup', 'Truck LOD group named correctly');
   assert.equal(tankerLod.name, 'lodFarGroup', 'Tanker LOD group named correctly');
 
-  // Count sub-meshes in low-poly models (must be <= 3 meshes for ultra-fast draw calls)
+  // Count sub-meshes in low-poly models (must be <= 6 including headlight & tailbar strips)
   let carMeshCount = 0;
   carLod.traverse(n => { if (n.isMesh) carMeshCount++; });
-  assert.ok(carMeshCount >= 1 && carMeshCount <= 3, 'Low-poly car has minimal mesh count (<= 3)');
+  assert.ok(carMeshCount >= 1 && carMeshCount <= 6, 'Low-poly car has minimal mesh count (<= 6)');
 
   let truckMeshCount = 0;
   truckLod.traverse(n => { if (n.isMesh) truckMeshCount++; });
-  assert.ok(truckMeshCount >= 1 && truckMeshCount <= 3, 'Low-poly truck has minimal mesh count (<= 3)');
+  assert.ok(truckMeshCount >= 1 && truckMeshCount <= 6, 'Low-poly truck has minimal mesh count (<= 6)');
 
   let tankerMeshCount = 0;
   tankerLod.traverse(n => { if (n.isMesh) tankerMeshCount++; });
-  assert.ok(tankerMeshCount >= 1 && tankerMeshCount <= 3, 'Low-poly tanker has minimal mesh count (<= 3)');
+  assert.ok(tankerMeshCount >= 1 && tankerMeshCount <= 6, 'Low-poly tanker has minimal mesh count (<= 6)');
 
   // Verify shadows are disabled to eliminate shadow map rendering passes on distant vehicles
   carLod.traverse(n => {
@@ -3742,6 +3743,134 @@ test('Perfection Pass: legacy shop.js and shop.css removed and world PMREM guard
   assert.ok(worldSrc.includes('if (!renderer || !this.tierConfig?.pmrem) return;'));
   const gameSrc = fs.readFileSync('road-riot/js/game.js', 'utf8');
   assert.ok(!gameSrc.includes('setInterval('), 'No setInterval leaks allowed in game.js');
+});
+
+test('Overhaul: sky dome and sun stay strictly inside cameraFar on all tiers', () => {
+  for (const tier of ['potato', 'mid', 'high']) {
+    const world = new WorldManager(new THREE.Scene(), null, tier);
+    const camFar = world.tierConfig.cameraFar;
+    const skyR = world.skyMesh.geometry.parameters.radius * world.skyMesh.scale.x;
+    assert.ok(skyR < camFar, `${tier} sky radius (${skyR.toFixed(1)}) must be < cameraFar (${camFar})`);
+    assert.ok(Math.abs(world.sunMesh.position.z) < camFar, `${tier} sun z (${world.sunMesh.position.z}) must be < cameraFar (${camFar})`);
+  }
+});
+
+test('Overhaul: instanced buildings use shared buildingMaterials and coins stay bright gold', () => {
+  const world = new WorldManager(new THREE.Scene(), null, 'potato');
+  assert.ok(world._buildingInstancedA, 'Instanced building batch A exists');
+  assert.ok(world._buildingInstancedB, 'Instanced building batch B exists');
+  assert.equal(world._buildingInstancedA.material, world.buildingMaterials[0], 'Batch A uses cyan building facade material');
+  assert.equal(world._buildingInstancedB.material, world.buildingMaterials[1], 'Batch B uses amber building facade material');
+  assert.ok(world.terrainMesh, 'Continuous grounded terrain plane must exist');
+
+  const tm = new TrafficManager(new THREE.Scene(), {}, 'potato');
+  const coin = tm.buildCollectibleMesh('coin');
+  assert.ok(coin, 'Coin collectible mesh builds cleanly');
+  const coinMesh = coin.isMesh ? coin : coin.children.find(c => c.isMesh);
+  assert.equal(coinMesh.material.type, 'MeshBasicMaterial', 'Coins must use unlit bright gold material without PMREM');
+});
+
+test('Overhaul: detectDefaultQualityTier defaults modern hardware to mid (not forced potato)', () => {
+  const prevWin = globalThis.window;
+  globalThis.window = globalThis.window || {};
+  try {
+    const tier = detectDefaultQualityTier(null);
+    assert.equal(tier, 'mid', 'Default quality tier without weak GPU/RAM signals should be vibrant mid');
+  } finally {
+    if (prevWin === undefined) delete globalThis.window;
+  }
+});
+
+test('Overhaul Wave 2: quick paint swatches, OVERDRIVE fever CSS, and escalating pitch SFX exist', () => {
+  const html = fs.readFileSync('road-riot/index.html', 'utf8');
+  const css = fs.readFileSync('road-riot/css/style.css', 'utf8');
+  const audioSrc = fs.readFileSync('road-riot/js/audio.js', 'utf8');
+  const gameSrc = fs.readFileSync('road-riot/js/game.js', 'utf8');
+  assert.equal((html.match(/class="quick-swatch(?:\s|")/g) || []).length, 6, '6 quick paint swatches on Main Menu');
+  assert.ok(css.includes('body.overdrive-active::after'), 'OVERDRIVE pulsing edge vignette CSS present');
+  assert.ok(audioSrc.includes('synthNearMiss(t, pitch = 1.0)'), 'Escalating near-miss chime pitch supported');
+  assert.ok(gameSrc.includes('this.traffic.seedInitialTraffic()'), 'Instant opening traffic seeded on startRun');
+});
+
+test('Minimal Redesign: zero emojis exist across road-riot HTML, JS, and CSS', () => {
+  const emojiRe = /[\u2600-\u27BF]|[\uD83C-\uDBFF][\uDC00-\uDFFF]/u;
+  const files = [
+    'road-riot/index.html',
+    'road-riot/css/style.css',
+    ...fs.readdirSync('road-riot/js').filter(f => f.endsWith('.js')).map(f => `road-riot/js/${f}`)
+  ];
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    const match = text.match(emojiRe);
+    assert.equal(match, null, `Unexpected emoji "${match?.[0]}" found in ${file}`);
+  }
+});
+
+test('Minimal Redesign: low-poly traffic vehicles have distinct silhouettes and satin Phong materials', () => {
+  const sports = buildLowPolyVehicleMesh('sports', 0xd92638);
+  const suv = buildLowPolyVehicleMesh('suv', 0x2563eb);
+  const police = buildLowPolyVehicleMesh('police', 0x111827);
+  const truck = buildLowPolyVehicleMesh('truck', 0x475569, true, false);
+  assert.equal(sports.children[0].material.type, 'MeshPhongMaterial', 'Traffic body uses satin MeshPhongMaterial');
+  assert.notEqual(sports.children[0].geometry, suv.children[0].geometry, 'Sports and SUV use distinct chassis geometry');
+  assert.ok(police.children.length > sports.children.length - 1, 'Police vehicle includes dual roof lightbar');
+  assert.ok(truck.children.length >= 4, 'Truck includes trailer, cab, headlight bar, and tailbar');
+});
+
+test('Minimal Redesign: jump ramps use smooth 7.2m curved deck with landing strip', () => {
+  const world = new WorldManager(new THREE.Scene(), null, 'mid');
+  assert.ok(world.jumpRamps.length > 0, 'World builds jump ramps');
+  const ramp = world.jumpRamps[0];
+  assert.equal(ramp.length, 7.2, 'Smooth ramp length is 7.2m');
+  assert.equal(ramp.height, 1.35, 'Smooth ramp peak height is 1.35m');
+});
+
+test('Next-Gen AV: rain-only shader activates strictly during rain weather and stays 0 otherwise', () => {
+  const world = new WorldManager(new THREE.Scene(), null, 'mid');
+  world.setBiome('midnight');
+  world.update(0.016, 20, 10);
+  assert.equal(world._rainShaderUniforms.uRainMix.value, 0.0, 'Rain shader is 0.0 in Midnight');
+
+  world.setBiome('canyon');
+  world.update(0.016, 20, 20);
+  assert.equal(world._rainShaderUniforms.uRainMix.value, 0.0, 'Rain shader is 0.0 in Canyon');
+
+  world.setBiome('neotokyo');
+  for (let i = 0; i < 20; i++) world.update(0.05, 20, 30 + i);
+  assert.ok(world._rainShaderUniforms.uRainMix.value > 0.5, 'Rain shader activates in Neo-Tokyo rain');
+});
+
+test('Next-Gen AV: GPU weather particles use ShaderMaterial and Fresnel volumetric cones exist on Mid/High', () => {
+  const world = new WorldManager(new THREE.Scene(), null, 'mid');
+  assert.equal(world.rainMat.isShaderMaterial, true, 'Rain uses GPU ShaderMaterial');
+  assert.equal(world.weatherMat.isShaderMaterial, true, 'Snow uses GPU ShaderMaterial');
+
+  const pMid = new PlayerCar(new THREE.Scene(), {}, 'mid');
+  assert.equal(pMid.lightCones[0].material.isShaderMaterial, true, 'Mid headlights use Fresnel volumetric ShaderMaterial');
+  pMid.lightCones[0].material.opacity = 0.25;
+  assert.equal(pMid.lightCones[0].material.uniforms.uOpacity.value, 0.25, 'Opacity property syncs uOpacity uniform');
+});
+
+test('Next-Gen AV: heavy multi-pass flags stay off on Potato/Mid and enabled on High', () => {
+  const potato = getTierConfig('potato');
+  const mid = getTierConfig('mid');
+  const high = getTierConfig('high');
+  assert.equal(potato.bloom, false);
+  assert.equal(potato.planarReflections, false);
+  assert.equal(mid.bloom, false);
+  assert.equal(mid.planarReflections, false);
+  assert.equal(high.bloom, true);
+  assert.equal(high.planarReflections, true);
+  assert.equal(high.pmrem, true);
+  assert.equal(high.shadowMapSize, 1024);
+});
+
+test('Next-Gen AV: adaptive soundtrack scales BPM and biome chord roots cleanly', () => {
+  audio.updateAdaptiveState({ speedKmh: 280, combo: 5, heatLevel: 3, isFever: true, biome: 'canyon' });
+  assert.ok(audio.bpm >= 138, `Expected high-intensity BPM >= 138, got ${audio.bpm}`);
+  const canyonRoots = audio.getBiomeScaleRoots('canyon');
+  const midnightRoots = audio.getBiomeScaleRoots('cyberpunk');
+  assert.notDeepEqual(canyonRoots, midnightRoots, 'Biome chord scales differ between Canyon and Midnight');
 });
 
 

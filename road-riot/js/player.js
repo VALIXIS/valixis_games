@@ -788,20 +788,64 @@ export class PlayerCar {
     // Backward compatibility alias
     this.headlight = this.headlightLeft;
 
-    // Dual Forward Light Cones (Volumetric Xenon Beams)
+    // Dual Forward Light Cones (Fresnel Volumetric Xenon Beams on Mid/High, simple on Potato)
     this.lightCones = [];
-    const coneSegs = this.tierConfig.id === 'potato' ? 6 : 10;
+    const coneSegs = this.tierConfig.id === 'potato' ? 6 : 12;
+    const useFresnel = this.tierConfig.volumetricCones === 'fresnel';
     [-0.75, 0.75].forEach(x => {
-      const coneGeo = new THREE.CylinderGeometry(0.10, 1.8, 22, coneSegs, 1, true);
+      const coneGeo = new THREE.CylinderGeometry(0.10, 1.85, 22, coneSegs, 1, true);
       coneGeo.rotateX(-Math.PI / 2);
-      const coneMat = new THREE.MeshBasicMaterial({
-        color: 0xdcf2ff,
-        transparent: true,
-        opacity: 0.04,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        side: THREE.DoubleSide
-      });
+      let coneMat;
+      if (useFresnel) {
+        coneMat = new THREE.ShaderMaterial({
+          uniforms: {
+            uOpacity: { value: 0.04 },
+            uColor: { value: new THREE.Color(0xdcf2ff) }
+          },
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          vertexShader: `
+            varying vec3 vNormalV;
+            varying vec3 vViewPos;
+            varying float vUvY;
+            void main() {
+              vUvY = uv.y;
+              vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+              vViewPos = -mvPos.xyz;
+              vNormalV = normalize(normalMatrix * normal);
+              gl_Position = projectionMatrix * mvPos;
+            }
+          `,
+          fragmentShader: `
+            uniform float uOpacity;
+            uniform vec3 uColor;
+            varying vec3 vNormalV;
+            varying vec3 vViewPos;
+            varying float vUvY;
+            void main() {
+              vec3 V = normalize(vViewPos);
+              float fresnel = pow(abs(dot(normalize(vNormalV), V)), 1.6);
+              float distFade = smoothstep(0.0, 0.85, vUvY);
+              gl_FragColor = vec4(uColor, uOpacity * fresnel * distFade * 1.45);
+            }
+          `
+        });
+        Object.defineProperty(coneMat, 'opacity', {
+          get: () => coneMat.uniforms.uOpacity.value,
+          set: (v) => { coneMat.uniforms.uOpacity.value = v; }
+        });
+      } else {
+        coneMat = new THREE.MeshBasicMaterial({
+          color: 0xdcf2ff,
+          transparent: true,
+          opacity: 0.04,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide
+        });
+      }
       const coneMesh = new THREE.Mesh(coneGeo, coneMat);
       coneMesh.position.set(x, 0.72, -13.35);
       this.mesh.add(coneMesh);
@@ -1041,12 +1085,12 @@ export class PlayerCar {
 
   getPaintFinishParams() {
     if (this.paintFinish === 'matte') {
-      return { metalness: 0.25, roughness: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.60, reflectivity: 0.25 };
+      return { metalness: 0.18, roughness: 0.68, clearcoat: 0.08, clearcoatRoughness: 0.60, reflectivity: 0.25, emissiveIntensity: 0.09 };
     }
     if (this.paintFinish === 'gloss') {
-      return { metalness: 0.45, roughness: 0.12, clearcoat: 1.0, clearcoatRoughness: 0.04, reflectivity: 0.98 };
+      return { metalness: 0.32, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.05, reflectivity: 0.98, emissiveIntensity: 0.15 };
     }
-    return { metalness: 0.88, roughness: 0.16, clearcoat: 1.0, clearcoatRoughness: 0.08, reflectivity: 0.95 };
+    return { metalness: 0.56, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.08, reflectivity: 0.95, emissiveIntensity: 0.14 };
   }
 
   attachLiveryDecals(group) {
@@ -1217,6 +1261,17 @@ export class PlayerCar {
               });
             }
 
+            // 5b. Hide/darken stray license plate, white trim tag, or dark grille/exhaust meshes
+            // On player-apex.glb some meshes have generic names with a bright pure-white flat plate material.
+            const isTinyWhitePlate = isApexModel && m.color && m.color.r > 0.9 && m.color.g > 0.9 && m.color.b > 0.9 && !m.map;
+            if (/PLATE|LICEN|NUMBER|TAG|GRILLE|VENT|EXHAUST|DIFFUSER|UNDERTRAY|FLOOR/i.test(combined) || isTinyWhitePlate) {
+              return createSurfaceMaterial(THREE, tier, {
+                color: 0x161922,
+                roughness: 0.72,
+                metalness: 0.25
+              });
+            }
+
             // 6. Primary Car Body Paint (Tiered: Lambert on Potato, Standard on Mid, Physical w/ flake on High)
             if (/CHASSIS|BODY|HOOD|DOOR|BOOT|BUMPER|PHONG4|COLORMAP/i.test(combined) || isApexModel) {
               if (m.map && !isApexModel) {
@@ -1226,8 +1281,10 @@ export class PlayerCar {
                 const mat = createSurfaceMaterial(THREE, tier, {
                   map: m.map,
                   color: this.paintColor || 0xffffff,
-                  roughness: 0.22,
-                  metalness: 0.65,
+                  emissive: this.paintColor || 0x111111,
+                  emissiveIntensity: 0.10,
+                  roughness: 0.24,
+                  metalness: 0.48,
                   clearcoat: 1.0,
                   clearcoatRoughness: 0.08,
                   reflectivity: 0.95
@@ -1240,6 +1297,8 @@ export class PlayerCar {
               const finishParams = this.getPaintFinishParams();
               const paintMat = createSurfaceMaterial(THREE, tier, {
                 color: this.paintColor,
+                emissive: this.paintColor,
+                emissiveIntensity: finishParams.emissiveIntensity ?? 0.14,
                 metalness: finishParams.metalness,
                 roughness: finishParams.roughness,
                 clearcoat: finishParams.clearcoat,
@@ -1492,13 +1551,21 @@ export class PlayerCar {
     const tier = this.tierConfig;
     const geos = getPotatoCarGeos();
 
-    const bodyMat = createSurfaceMaterial(THREE, tier, { color: this.paintColor, roughness: 0.35, metalness: 0.6 });
+    // Sleek satin Phong shading on Potato (rich reflections without harsh white glare on flat hood!)
+    const bodyMat = new THREE.MeshPhongMaterial({
+      color: this.paintColor,
+      emissive: this.paintColor,
+      emissiveIntensity: 0.14,
+      shininess: 32,
+      specular: 0x445566
+    });
     const glassMat = new THREE.MeshBasicMaterial({ color: 0x0a1c30, transparent: true, opacity: 0.85 });
     const wingMat = createSurfaceMaterial(THREE, tier, { color: 0x151822, roughness: 0.5 });
     const rubberMat = createSurfaceMaterial(THREE, tier, { color: 0x14171d, roughness: 0.9 });
-    const rimMat = createSurfaceMaterial(THREE, tier, { color: 0xcbd5e1, roughness: 0.25 });
+    const rimMat = new THREE.MeshPhongMaterial({ color: 0xdbe4f0, shininess: 100, specular: 0xffffff });
     const tailMat = new THREE.MeshBasicMaterial({ color: 0xff1644 });
     const headMat = new THREE.MeshBasicMaterial({ color: 0xc8f7ff });
+    const exhaustPipMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
     // 1. Sleek extruded wedge GT monocoque
     group.add(new THREE.Mesh(geos.bodyGeo, bodyMat));
@@ -1508,13 +1575,18 @@ export class PlayerCar {
     const wing = new THREE.Mesh(geos.wingGeo, wingMat);
     wing.position.set(0, 1.06, 2.08);
     group.add(wing);
-    // 4. Full-width neon rear LED tailbar + angled LED headlight bar
+    // 4. Full-width neon rear LED tailbar + angled LED headlight bar + subtle dual exhaust glow pips
     const tailBar = new THREE.Mesh(geos.tailBarGeo, tailMat);
     tailBar.position.set(0, 0.58, 2.38);
     group.add(tailBar);
     const headBar = new THREE.Mesh(geos.headBarGeo, headMat);
     headBar.position.set(0, 0.42, -2.18);
     group.add(headBar);
+    [-0.52, 0.52].forEach(ex => {
+      const pip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.08), exhaustPipMat);
+      pip.position.set(ex, 0.34, 2.38);
+      group.add(pip);
+    });
 
     this.leftDoorGroup = null;
     this.rightDoorGroup = null;
@@ -2387,7 +2459,7 @@ export class PlayerCar {
     const counterSteerTorque = isOversteering ? (-this.slipAngle * 0.44 * assistFactor) : 0;
 
     // 4. Progressive Lateral Steering Velocity with Grip & Drift Dynamics
-    const handlingScale = this.isDrifting ? 0.68 : (this.onBlackIce ? 0.40 : 0.54);
+    const handlingScale = this.isDrifting ? 0.72 : (this.onBlackIce ? 0.42 : 0.58);
     const baseTargetVx = inputDir * (this.handling * handlingScale * sensitivity * this.surfaceFriction);
     const targetVx = baseTargetVx + (isOversteering ? counterSteerTorque * 2.5 : 0);
 
@@ -2401,12 +2473,12 @@ export class PlayerCar {
     if (this.onBlackIce) {
       damping = 5.2; // Low damping allows car to slide on black ice with reduced steering bite
     } else if (this.isDrifting) {
-      damping = inputDir !== 0 ? 9.2 : 6.8;
+      damping = inputDir !== 0 ? 10.2 : 7.2;
     } else if (recoveryFactor > 0) {
-      // Smoothly blend from sliding damping (7.5) to grip damping (14.0) without violent snap-back
-      damping = THREE.MathUtils.lerp(14.0, 7.5, recoveryFactor);
+      // Smoothly blend from sliding damping (7.5) to grip damping (16.5) without violent snap-back
+      damping = THREE.MathUtils.lerp(16.5, 7.5, recoveryFactor);
     } else {
-      damping = inputDir !== 0 ? 14.2 : 9.8;
+      damping = inputDir !== 0 ? 16.5 : 11.2;
     }
 
     this.vx += (targetVx - this.vx) * Math.min(1, dt * damping);

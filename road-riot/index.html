@@ -40,12 +40,14 @@
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
   }
   </script>
+  <script src="../assets/js/valixis-sdk-adapter.js"></script>
   <!-- Google tag (gtag.js) deferred until idle so it never blocks game load -->
   <script>
     window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
+    function gtag(){ if (!window.VALIXIS_DISABLE_BEACONS) dataLayer.push(arguments); }
     window.addEventListener('load', () => {
       setTimeout(() => {
+        if (window.VALIXIS_DISABLE_BEACONS) return;
         if (/^(localhost|127\.0\.0\.1)$/i.test(location.hostname)) return;
         const g = document.createElement('script');
         g.async = true;
@@ -114,7 +116,7 @@
     <div class="red-alert-border"></div>
     <div class="red-alert-vignette"></div>
     <div class="red-alert-ticker">
-      <span class="red-alert-tag">⚠️ CRITICAL HULL INTEGRITY &bull; EMERGENCY WARNING ⚠️</span>
+      <span class="red-alert-tag">CRITICAL HULL INTEGRITY &bull; EMERGENCY WARNING</span>
     </div>
   </div>
   <div class="cinematic-vignette"></div>
@@ -155,14 +157,14 @@
       <div class="hud-stats-group">
         <div id="hud-gamepad-badge" class="glass-panel hud-stat-box hidden" title="Gamepad Connected" style="border-color: rgba(0, 217, 255, 0.55); background: rgba(0, 217, 255, 0.12); min-width: 74px;">
           <div class="hud-stat-label">CONTROLLER</div>
-          <div class="hud-stat-value" style="font-size: 13px; color: #00f0ff;">🎮 PAD</div>
+          <div class="hud-stat-value" style="font-size: 13px; color: #00f0ff;">PAD</div>
         </div>
         <div id="hud-race-pos-box" class="glass-panel hud-stat-box race-pos-badge hidden" style="border-color: rgba(255, 184, 0, 0.45); background: rgba(255, 184, 0, 0.1);">
-          <div class="hud-stat-label">🏁 POSITION</div>
+          <div class="hud-stat-label">POSITION</div>
           <div class="hud-stat-value" style="color:#ffea00"><span id="hud-race-pos">1ST</span><span class="hud-stat-unit" style="color:#8fa0b5">/4</span></div>
         </div>
         <div id="hud-timeattack-box" class="glass-panel hud-stat-box timeattack-badge hidden" style="border-color: rgba(0, 240, 255, 0.45); background: rgba(0, 240, 255, 0.1);">
-          <div class="hud-stat-label">⏱ LAP TIME</div>
+          <div class="hud-stat-label">LAP TIME</div>
           <div class="hud-stat-value" style="color:#00f0ff; font-family: monospace;"><span id="hud-timeattack-timer">00:00.00</span></div>
         </div>
         <div id="hud-delta-split-box" class="glass-panel hud-stat-box delta-split-badge hidden" style="border-color: rgba(0, 255, 136, 0.5); background: rgba(0, 255, 136, 0.1);">
@@ -171,12 +173,12 @@
         </div>
         <!-- Day 18: Highway Patrol Interceptor HUD Badges -->
         <div id="hud-interceptor-box" class="glass-panel hud-stat-box interceptor-badge hidden" style="border-color: rgba(255, 42, 68, 0.6); background: rgba(255, 42, 68, 0.12);">
-          <div class="hud-stat-label">🚨 PATROL TIMER</div>
+          <div class="hud-stat-label">PATROL TIMER</div>
           <div class="hud-stat-value" style="color:#ff2a44; font-family: monospace;"><span id="hud-interceptor-timer">03:00.00</span></div>
         </div>
         <div id="hud-suspect-tracker-box" class="glass-panel hud-stat-box interceptor-target-badge hidden" style="border-color: rgba(255, 184, 0, 0.6); background: rgba(255, 184, 0, 0.12); min-width: 140px;">
           <div class="hud-stat-label" style="display: flex; justify-content: space-between;">
-            <span>🎯 OUTLAW TARGET</span>
+            <span>OUTLAW TARGET</span>
             <span id="hud-suspects-count" style="color:#00ff88; font-weight: bold;">0/3 BUSTED</span>
           </div>
           <div class="hud-stat-value" style="color:#ffb800; font-size: 13px;"><span id="hud-suspect-tracker">VIPER GT • 140M</span></div>
@@ -191,18 +193,18 @@
         <!-- Day 19: Elimination Survival HUD Badges -->
         <div id="hud-elimination-box" class="glass-panel hud-stat-box elimination-badge hidden" style="border-color: rgba(255, 102, 0, 0.7); background: rgba(255, 102, 0, 0.12); min-width: 145px;">
           <div class="hud-stat-label" style="display: flex; justify-content: space-between;">
-            <span>💣 ELIMINATION </span>
+            <span>ELIMINATION</span>
             <span id="hud-elimination-survivors" style="color: #ff9100; font-weight: bold;">8/8 LEFT</span>
           </div>
           <div class="hud-stat-value" style="color: #ff3b30; font-family: monospace; display: flex; align-items: baseline; justify-content: space-between;">
             <span id="hud-elimination-timer" style="font-size: 18px; font-weight: 900;">30.0s</span>
             <span id="hud-elimination-rank" style="font-size: 13px; color: #00ff88;">POS: 1ST</span>
           </div>
-          <div id="hud-elimination-danger" class="hidden" style="color: #ff2a44; font-size: 10px; font-weight: 800; text-align: center;">⚠️ DANGER: LAST PLACE!</div>
+          <div id="hud-elimination-danger" class="hidden" style="color: #ff2a44; font-size: 10px; font-weight: 800; text-align: center;">DANGER: LAST PLACE</div>
         </div>
         <div id="hud-elimination-powerup-box" class="glass-panel hud-stat-box elimination-powerup-badge hidden" style="border-color: rgba(0, 240, 255, 0.45); background: rgba(0, 240, 255, 0.08); display: flex; gap: 8px; align-items: center;">
-          <div id="hud-buff-shield" class="buff-icon inactive" title="Kinetic Shield" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(0, 240, 255, 0.3); color: #8fa0b5;">🛡️ SHIELD</div>
-          <div id="hud-buff-emp" class="buff-icon inactive" title="EMP Active" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(180, 0, 255, 0.3); color: #8fa0b5;">⚡ EMP</div>
+          <div id="hud-buff-shield" class="buff-icon inactive" title="Kinetic Shield" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(0, 240, 255, 0.3); color: #8fa0b5;">SHIELD</div>
+          <div id="hud-buff-emp" class="buff-icon inactive" title="EMP Active" style="font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(180, 0, 255, 0.3); color: #8fa0b5;">EMP</div>
         </div>
         <div class="glass-panel hud-stat-box">
           <div class="hud-stat-label">HIGHWAY DIST</div>
@@ -251,11 +253,11 @@
       <div id="hud-heat-panel" class="heat-panel">
         <span class="heat-label">PURSUIT HEAT</span>
         <div id="hud-heat-stars" class="heat-stars">
-          <span class="heat-star" data-idx="0">★</span>
-          <span class="heat-star" data-idx="1">★</span>
-          <span class="heat-star" data-idx="2">★</span>
-          <span class="heat-star" data-idx="3">★</span>
-          <span class="heat-star" data-idx="4">★</span>
+          <span class="heat-star" data-idx="0"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+          <span class="heat-star" data-idx="1"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+          <span class="heat-star" data-idx="2"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+          <span class="heat-star" data-idx="3"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
+          <span class="heat-star" data-idx="4"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
         </div>
         <div id="hud-evasion-bar" class="evasion-bar hidden">
           <div id="hud-evasion-fill" class="evasion-fill"></div>
@@ -290,24 +292,24 @@
     <!-- Aerodynamic Slipstream Drafting & Slingshot Gauge -->
     <div id="hud-drafting-container" class="hud-drafting-container hidden">
       <div class="drafting-header">
-        <span class="drafting-icon">💨</span>
-        <span id="hud-drafting-title" class="drafting-title">AERO SLIPSTREAM DRAFTING</span>
+        <span class="drafting-icon"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9.59 4.59A2 2 0 1 1 11 8H2m10.59 11.41A2 2 0 1 0 14 16H2m15.73-8.27A2.5 2.5 0 1 1 19.5 12H2"/></svg></span>
+        <span id="hud-drafting-title" class="drafting-title">SLIPSTREAM</span>
         <span id="hud-drafting-pct" class="drafting-pct">0%</span>
       </div>
       <div class="drafting-track">
         <div id="hud-drafting-fill" class="drafting-fill"></div>
       </div>
-      <div id="hud-drafting-slingshot-hint" class="drafting-hint">CHARGING SLINGSHOT LAUNCH...</div>
+      <div id="hud-drafting-slingshot-hint" class="drafting-hint">CHARGING SLINGSHOT</div>
     </div>
 
     <!-- Directional Forward Hazard Alert & Stunt Ramp Cue -->
     <div id="hud-proximity-alert" class="hud-proximity-alert hidden">
-      <span class="alert-icon">⚠️</span>
-      <span id="hud-proximity-text" class="alert-text">HEAVY TRUCK AHEAD &bull; SHIFT LANE</span>
+      <span class="alert-icon"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span>
+      <span id="hud-proximity-text" class="alert-text">TRUCK AHEAD &bull; SHIFT LANE</span>
     </div>
     <div id="hud-ramp-cue" class="hud-ramp-cue hidden">
-      <span class="ramp-icon">▲</span>
-      <span class="ramp-text">STUNT RAMP INCOMING &bull; ALIGN FOR TAKEOFF!</span>
+      <span class="ramp-icon"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="12 4 21 19 3 19"/></svg></span>
+      <span class="ramp-text">RAMP AHEAD</span>
     </div>
 
     <!-- Center Floating Announcer & Combo Popups -->
@@ -399,7 +401,7 @@
       </div>
       <div id="touch-action-cluster" class="touch-cluster">
         <button class="touch-btn brake-btn" data-key="ArrowDown" aria-label="Brake and Drift">BRAKE</button>
-        <button class="touch-btn emp-touch-btn" data-key="KeyF" aria-label="Kinetic EMP">⚡ EMP</button>
+        <button class="touch-btn emp-touch-btn" data-key="KeyF" aria-label="Kinetic EMP">EMP</button>
         <button class="touch-btn boost-btn" data-key=" " aria-label="Boost">NITRO</button>
       </div>
     </div>
@@ -427,7 +429,7 @@
       <div class="menu-center-controls">
         <button id="menu-view-3d-btn" class="view-3d-pill-btn" title="Toggle Clean 3D View">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>
-          <span>👁 3D VIEW</span>
+          <span>3D VIEW</span>
         </button>
         <div class="menu-drag-hint">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-13h2v6h-2zm0 8h2v2h-2z"/></svg>
@@ -554,6 +556,16 @@
             <img id="menu-car-thumb" src="./assets/previews/apex.png" class="menu-car-thumb" alt="Valixis Apex GT" />
           </div>
 
+          <!-- Instant 1-Click Paint & Underglow Swatches -->
+          <div class="quick-swatch-row" aria-label="Quick paint swatches">
+            <button type="button" class="quick-swatch active" data-paint="#d71920" data-glow="#00d9ff" style="--sw:#d71920" title="Apex Red"></button>
+            <button type="button" class="quick-swatch" data-paint="#00d9ff" data-glow="#00f0ff" style="--sw:#00d9ff" title="Cyber Cyan"></button>
+            <button type="button" class="quick-swatch" data-paint="#a855f7" data-glow="#ff2a85" style="--sw:#a855f7" title="Venom Violet"></button>
+            <button type="button" class="quick-swatch" data-paint="#ffb800" data-glow="#ff8800" style="--sw:#ffb800" title="Solar Gold"></button>
+            <button type="button" class="quick-swatch" data-paint="#10b981" data-glow="#00ffaa" style="--sw:#10b981" title="Emerald GT"></button>
+            <button type="button" class="quick-swatch" data-paint="#f1f5f9" data-glow="#38bdf8" style="--sw:#f1f5f9" title="Arctic Pearl"></button>
+          </div>
+
           <!-- Performance Telemetry Bars -->
           <div class="menu-telemetry-bars">
             <div class="menu-stat-row">
@@ -662,16 +674,16 @@
         <div class="panel-tag">SHOWROOM CAMERA ANGLE</div>
         <div class="cam-presets-row" id="cam-presets-dock">
           <button class="cam-preset-btn active" data-preset="front_three_quarter" title="Front 3/4 Studio View [1]">
-            <span class="cam-icon">📐</span> FRONT 3/4 <span class="hotkey-pill">1</span>
+            FRONT 3/4 <span class="hotkey-pill">1</span>
           </button>
           <button class="cam-preset-btn" data-preset="side_profile" title="Low Side Profile [2]">
-            <span class="cam-icon">🏎️</span> LOW SIDE <span class="hotkey-pill">2</span>
+            LOW SIDE <span class="hotkey-pill">2</span>
           </button>
           <button class="cam-preset-btn" data-preset="cockpit_interior" title="Cockpit Interior View [3]">
-            <span class="cam-icon">💺</span> COCKPIT <span class="hotkey-pill">3</span>
+            COCKPIT <span class="hotkey-pill">3</span>
           </button>
           <button class="cam-preset-btn" data-preset="rear_wing" title="Rear Aero Wing & Diffuser [4]">
-            <span class="cam-icon">🏁</span> REAR WING <span class="hotkey-pill">4</span>
+            REAR WING <span class="hotkey-pill">4</span>
           </button>
         </div>
       </div>
@@ -681,10 +693,10 @@
         <div class="panel-tag">INTERACTIVE ARTICULATION</div>
         <div class="articulation-row">
           <button id="garage-doors-btn" class="garage-articulate-btn" title="Toggle Scissor Doors (Hotkey: D)">
-            <span class="art-icon">🚪</span> SCISSOR DOORS <span class="hotkey-pill">D</span>
+            SCISSOR DOORS <span class="hotkey-pill">D</span>
           </button>
           <button id="garage-bonnet-btn" class="garage-articulate-btn" title="Toggle Engine Bonnet (Hotkey: B)">
-            <span class="art-icon">🔧</span> ENGINE COVER <span class="hotkey-pill">B</span>
+            ENGINE COVER <span class="hotkey-pill">B</span>
           </button>
         </div>
       </div>
@@ -713,7 +725,7 @@
       <div class="tab-group" style="margin-bottom:12px;">
         <button id="tab-cars-btn" class="tab-btn active">TUNING &amp; SPECS</button>
         <button id="tab-achievements-btn" class="tab-btn">ACHIEVEMENTS</button>
-        <button id="tab-view-car-btn" class="tab-btn view-car-toggle" title="Toggle 3D View">👁 3D VIEW</button>
+        <button id="tab-view-car-btn" class="tab-btn view-car-toggle" title="Toggle 3D View">3D VIEW</button>
       </div>
 
       <div id="garage-view-cars">
@@ -967,6 +979,14 @@
               <button class="setting-toggle quality-btn" data-quality="potato">POTATO</button>
             </div>
           </div>
+          <div class="setting-row">
+            <span class="setting-label">HDR BLOOM</span>
+            <button id="toggle-hdr-bloom" class="setting-toggle">AUTO</button>
+          </div>
+          <div class="setting-row">
+            <span class="setting-label">PLANAR REFLECTIONS</span>
+            <button id="toggle-planar-reflections" class="setting-toggle">AUTO</button>
+          </div>
         </div>
       </div>
 
@@ -1081,8 +1101,9 @@
       </div>
 
       <div class="modal-footer">
-        <a href="../" class="btn-secondary" style="text-decoration:none;">&larr; ARCADE HUB</a>
-        <div style="display:flex; gap:10px;">
+        <a href="../" class="btn-secondary vx-portal-hide" style="text-decoration:none;">&larr; ARCADE HUB</a>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button id="double-credits-ad-btn" class="btn-secondary" style="display:none; border-color:rgba(251,191,36,0.6); color:#fbbf24;">WATCH AD &middot; 2X CREDITS</button>
           <button id="gameover-menu-btn" class="btn-secondary">MAIN MENU</button>
           <button id="gameover-garage-btn" class="btn-secondary">SHOWROOM</button>
           <button id="restart-btn" class="btn-primary">RACE AGAIN</button>

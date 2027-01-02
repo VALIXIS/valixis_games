@@ -125,12 +125,12 @@ export const MILEAGE_PASS_TIERS = Array.from({ length: 30 }, (_, idx) => {
 });
 
 export const TUNING_CATEGORIES = [
-  { key: 'topSpeed', icon: '🚀', label: 'POWERTRAIN & ECU', badge: 'ECU STAGE', dynoGain: '+15 KM/H / +200 RPM' },
-  { key: 'accel', icon: '⚡', label: 'FORCED INDUCTION', badge: 'TURBO / SC', dynoGain: '+0.4 ACCEL / +18 HP' },
-  { key: 'handling', icon: '🎯', label: 'SUSPENSION & CAMBER', badge: 'COILOVER', dynoGain: '+0.3 GRIP / -2.5° SLIP' },
-  { key: 'braking', icon: '🛑', label: 'CERAMIC BRAKING & ABS', badge: 'CARBON-CERAMIC', dynoGain: '+14% DECEL / -18% FADE' },
-  { key: 'nitro', icon: '💨', label: 'NITROUS OXIDE (N2O)', badge: 'TWIN-BOTTLE', dynoGain: '+12% TANK / +10% REGEN' },
-  { key: 'armor', icon: '🛡️', label: 'LIGHTWEIGHT CARBON CHASSIS', badge: 'MONOCOQUE', dynoGain: '-45 KG MASS / +25 HP' }
+  { key: 'topSpeed', icon: 'ECU', label: 'POWERTRAIN & ECU', badge: 'ECU STAGE', dynoGain: '+15 KM/H / +200 RPM' },
+  { key: 'accel', icon: 'TRB', label: 'FORCED INDUCTION', badge: 'TURBO / SC', dynoGain: '+0.4 ACCEL / +18 HP' },
+  { key: 'handling', icon: 'SUS', label: 'SUSPENSION & CAMBER', badge: 'COILOVER', dynoGain: '+0.3 GRIP / -2.5° SLIP' },
+  { key: 'braking', icon: 'BRK', label: 'CERAMIC BRAKING & ABS', badge: 'CARBON-CERAMIC', dynoGain: '+14% DECEL / -18% FADE' },
+  { key: 'nitro', icon: 'N2O', label: 'NITROUS OXIDE (N2O)', badge: 'TWIN-BOTTLE', dynoGain: '+12% TANK / +10% REGEN' },
+  { key: 'armor', icon: 'ARM', label: 'LIGHTWEIGHT CARBON CHASSIS', badge: 'MONOCOQUE', dynoGain: '-45 KG MASS / +25 HP' }
 ];
 
 export const ACHIEVEMENTS = [

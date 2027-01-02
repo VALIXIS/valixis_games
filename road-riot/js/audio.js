@@ -162,10 +162,24 @@ class RoadAudioEngine {
       this.engineAnalyser.fftSize = 64;
       this.engineGain.connect(this.engineAnalyser);
 
+      // 6-Bus Sound Layering (Engine, Granular, SFX, Atmos, Spatial, Music -> Master Compressor)
+      this.granularGain = this.ctx.createGain();
+      this.granularGain.gain.value = this.sfxVolume * 0.72;
+      this.granularGain.connect(this.masterGain);
+
+      this.atmosGain = this.ctx.createGain();
+      this.atmosGain.gain.value = this.sfxVolume * 0.85;
+      this.atmosGain.connect(this.masterGain);
+
+      this.spatialGain = this.ctx.createGain();
+      this.spatialGain.gain.value = this.sfxVolume * 0.90;
+      this.spatialGain.connect(this.masterGain);
+
       // Day 16: Environmental Reverb & Spatial Acoustics Initialization
       this.initTunnelReverb();
       this.initAtmosphericLayers();
       this.initSpatialEmitterPool(4);
+      this.initGranularSynth();
 
       this.preloadSamples();
     } catch (e) {
@@ -1160,10 +1174,10 @@ class RoadAudioEngine {
         filter.connect(gain);
         if (panner) {
           gain.connect(panner);
-          panner.connect(this.sfxGain);
+          panner.connect(this.spatialGain || this.sfxGain);
           if (this.tunnelReverbFilter) panner.connect(this.tunnelReverbFilter);
         } else {
-          gain.connect(this.sfxGain);
+          gain.connect(this.spatialGain || this.sfxGain);
           if (this.tunnelReverbFilter) gain.connect(this.tunnelReverbFilter);
         }
 
@@ -1397,15 +1411,19 @@ class RoadAudioEngine {
   }
 
   // --- SOUND EFFECTS ---
-  play(type) {
+  play(type, opts = {}) {
     if (!this.ctx) return;
     this.resume();
+    const pitch = (opts && typeof opts.pitch === 'number' && Number.isFinite(opts.pitch))
+      ? Math.max(0.5, Math.min(2.0, opts.pitch))
+      : 1.0;
 
     // Natural Audio Buffer Playback
     if (this.buffers[type]) {
       try {
         const src = this.ctx.createBufferSource();
         src.buffer = this.buffers[type];
+        if (pitch !== 1.0) src.playbackRate.value = pitch;
         src.connect(this.sfxGain);
         src.start(0);
         return;
@@ -1417,7 +1435,7 @@ class RoadAudioEngine {
     switch (type) {
       case 'nearmiss':
       case 'near_miss':
-        this.synthNearMiss(now);
+        this.synthNearMiss(now, pitch);
         break;
       case 'boost':
         this.synthBoost(now);
@@ -1496,17 +1514,17 @@ class RoadAudioEngine {
     }
   }
 
-  synthNearMiss(t) {
+  synthNearMiss(t, pitch = 1.0) {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     const filter = this.ctx.createBiquadFilter();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(680, t);
-    osc.frequency.exponentialRampToValueAtTime(160, t + 0.26);
+    osc.frequency.setValueAtTime(680 * pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(160 * pitch, t + 0.26);
 
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(2800, t);
+    filter.frequency.setValueAtTime(2800 * Math.min(1.4, pitch), t);
     filter.frequency.exponentialRampToValueAtTime(350, t + 0.26);
 
     gain.gain.setValueAtTime(0.4, t);
@@ -2255,13 +2273,125 @@ class RoadAudioEngine {
     this.musicTimer = setTimeout(() => this.scheduleNextBeat(), stepDuration * 1000);
   }
 
+  // =========================================================
+  // GRANULAR SYNTHESIS ENGINE (Exhaust Crackle, Surface, Wind)
+  // =========================================================
+  initGranularSynth() {
+    this.granularBuffers = {};
+    this._grainCooldown = 0;
+    this._grainCount = 0;
+    if (!this.ctx) return;
+
+    const sr = this.ctx.sampleRate;
+    const dur = 0.064; // 64ms Hann-windowed grain
+    const len = Math.floor(sr * dur);
+    const makeGrainBuf = (generator) => {
+      const buf = this.ctx.createBuffer(1, len, sr);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const hann = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (len - 1)));
+        data[i] = generator(i, len, sr) * hann;
+      }
+      return buf;
+    };
+
+    try {
+      this.granularBuffers.crackle = makeGrainBuf((i, n) => (Math.random() * 2 - 1) * (i < n * 0.25 ? 1.0 : 0.35));
+      this.granularBuffers.gravel = makeGrainBuf((i) => (Math.random() * 2 - 1) * 0.75 + Math.sin(i * 0.14) * 0.25);
+      this.granularBuffers.wind = makeGrainBuf((i) => Math.sin(i * 0.045) * 0.35 + (Math.random() * 2 - 1) * 0.45);
+    } catch (e) {}
+  }
+
+  triggerGrain(kind = 'crackle', opts = {}) {
+    if (!this.ctx || !this.granularBuffers || this.liteAudio || this.isMuted) return;
+    const buf = this.granularBuffers[kind];
+    if (!buf) return;
+    try {
+      const now = this.ctx.currentTime;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = Math.max(0.5, Math.min(2.2, opts.rate || (0.85 + Math.random() * 0.35)));
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = opts.filterType || 'bandpass';
+      filter.frequency.value = opts.freq || (kind === 'crackle' ? 1400 : (kind === 'gravel' ? 950 : 2200));
+      filter.Q.value = opts.q || 1.6;
+
+      const gain = this.ctx.createGain();
+      gain.gain.value = Math.max(0.01, Math.min(0.45, opts.gain || 0.14));
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.granularGain || this.sfxGain);
+      src.start(now);
+      this._grainCount = (this._grainCount || 0) + 1;
+    } catch (e) {}
+  }
+
+  tickGranular(dt, state = {}) {
+    if (!this.ctx || this.liteAudio || this.isMuted) return;
+    this._grainCooldown = Math.max(0, (this._grainCooldown || 0) - dt);
+    if (this._grainCooldown > 0) return;
+
+    const speedKmh = state.speedKmh || 0;
+    const isDrifting = Boolean(state.isDrifting);
+    const onBlackIce = Boolean(state.onBlackIce);
+    const isOverrun = Boolean(state.isBraking || (!state.isBoosting && speedKmh > 140 && state.throttleLoad < 0.25));
+
+    if (isOverrun && Math.random() < 0.45) {
+      this.triggerGrain('crackle', { rate: 0.75 + Math.random() * 0.65, freq: 900 + Math.random() * 1400, gain: 0.15 });
+      this._grainCooldown = 0.045;
+      return;
+    }
+    if ((isDrifting || onBlackIce) && speedKmh > 60) {
+      this.triggerGrain('gravel', {
+        rate: onBlackIce ? 1.35 + Math.random() * 0.35 : 0.8 + Math.random() * 0.4,
+        freq: onBlackIce ? 2600 : 1050,
+        gain: 0.11
+      });
+      this._grainCooldown = 0.055;
+      return;
+    }
+    if (speedKmh > 220) {
+      this.triggerGrain('wind', { rate: 0.9 + (speedKmh - 220) / 220, freq: 1800 + speedKmh * 4, gain: 0.07 });
+      this._grainCooldown = 0.085;
+    }
+  }
+
+  // =========================================================
+  // ADAPTIVE 5-STEM SYNTHWAVE SOUNDTRACK
+  // =========================================================
+  updateAdaptiveState(state = {}) {
+    this._adaptive = {
+      speedKmh: state.speedKmh ?? 120,
+      combo: state.combo ?? 1,
+      heatLevel: state.heatLevel ?? 0,
+      isFever: Boolean(state.isFever),
+      hullPct: state.hullPct ?? 1.0,
+      biome: state.biome || 'cyberpunk',
+      inTunnel: Boolean(state.inTunnel)
+    };
+    // Smooth BPM push (128 -> 142 BPM) based on speed & OVERDRIVE
+    const speedT = Math.max(0, Math.min(1, (this._adaptive.speedKmh - 100) / 220));
+    const targetBpm = 128 + speedT * 10 + (this._adaptive.isFever ? 4 : 0);
+    this.bpm = Math.round(targetBpm);
+  }
+
+  getBiomeScaleRoots(biome = 'cyberpunk') {
+    if (biome === 'canyon') return [82.41, 82.41, 87.31, 87.31, 110.0, 110.0, 98.0, 98.0]; // E Phrygian
+    if (biome === 'neotokyo') return [65.41, 65.41, 77.78, 77.78, 87.31, 87.31, 98.0, 98.0]; // C minor
+    if (biome === 'arctic') return [55.0, 55.0, 65.41, 65.41, 73.42, 73.42, 82.41, 82.41]; // A minor
+    return [73.42, 73.42, 87.31, 87.31, 98.0, 98.0, 116.54, 116.54]; // Midnight D minor
+  }
+
   playSequencerStep(step, t) {
-    // 16-step bass progression in D minor [D, F, G, Bb]
-    const rootNotes = [73.42, 73.42, 87.31, 87.31, 98.0, 98.0, 116.54, 116.54];
+    const ad = this._adaptive || { speedKmh: 160, combo: 1, heatLevel: 0, isFever: false, hullPct: 1, biome: 'cyberpunk', inTunnel: false };
+    const rootNotes = this.getBiomeScaleRoots(ad.biome);
     const currentChordIndex = Math.floor(step / 8) % rootNotes.length;
     const root = rootNotes[currentChordIndex];
+    const cutoffBoost = ad.inTunnel ? 0.55 : (ad.isFever ? 1.45 : 1.0);
 
-    // Driving Bassline (plays on 16th notes with rhythmic accent)
+    // Stem 1: Sub-Bass Pulse (always active)
     if (step % 2 === 0) {
       const bassOsc = this.ctx.createOscillator();
       const bassGain = this.ctx.createGain();
@@ -2271,7 +2401,7 @@ class RoadAudioEngine {
       bassOsc.frequency.setValueAtTime(step % 4 === 2 ? root * 2 : root, t);
 
       bassFilter.type = 'lowpass';
-      bassFilter.frequency.setValueAtTime(650, t);
+      bassFilter.frequency.setValueAtTime(650 * cutoffBoost, t);
       bassFilter.frequency.exponentialRampToValueAtTime(180, t + 0.12);
 
       bassGain.gain.setValueAtTime(0.24, t);
@@ -2285,15 +2415,16 @@ class RoadAudioEngine {
       bassOsc.stop(t + 0.15);
     }
 
-    // 4-on-the-floor Kick Drum (beats 0, 4, 8, 12)
-    if (step % 4 === 0) {
+    // Stem 2: Kick & Snare Drive (active above 70 km/h)
+    const driveActive = ad.speedKmh >= 70;
+    if (driveActive && step % 4 === 0) {
       const kickOsc = this.ctx.createOscillator();
       const kickGain = this.ctx.createGain();
       kickOsc.type = 'sine';
       kickOsc.frequency.setValueAtTime(140, t);
       kickOsc.frequency.exponentialRampToValueAtTime(42, t + 0.08);
 
-      kickGain.gain.setValueAtTime(0.48, t);
+      kickGain.gain.setValueAtTime(0.46, t);
       kickGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
 
       kickOsc.connect(kickGain);
@@ -2302,13 +2433,12 @@ class RoadAudioEngine {
       kickOsc.stop(t + 0.18);
     }
 
-    // Snare / Clap on beats 4 and 12
-    if (step % 8 === 4) {
+    if (driveActive && step % 8 === 4) {
       const snareNoise = this.ctx.createOscillator();
       const snareGain = this.ctx.createGain();
       snareNoise.type = 'triangle';
       snareNoise.frequency.setValueAtTime(220, t);
-      snareGain.gain.setValueAtTime(0.22, t);
+      snareGain.gain.setValueAtTime(0.20, t);
       snareGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
       snareNoise.connect(snareGain);
       snareGain.connect(this.musicGain);
@@ -2316,28 +2446,22 @@ class RoadAudioEngine {
       snareNoise.stop(t + 0.14);
     }
 
-    // Lush 80s Synth Pad Chords (every 8 steps / 2 beats)
+    // Stem 5: Atmospheric Synth Pad + Low-Hull Tension Sweep
     if (step % 8 === 0) {
-      const chordFreqs = [
-        [146.83, 220.0, 293.66], // Dm (D3, A3, D4)
-        [174.61, 261.63, 349.23], // F (F3, C4, F4)
-        [196.0, 293.66, 392.0],   // G (G3, D4, G4)
-        [233.08, 349.23, 466.16]  // Bb (Bb3, F4, Bb4)
-      ];
-      const chord = chordFreqs[Math.floor(step / 16) % chordFreqs.length];
-      chord.forEach(f => {
+      const padVol = ad.hullPct < 0.35 ? 0.11 : 0.075;
+      [root * 2, root * 3, root * 4].forEach(f => {
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
         const filter = this.ctx.createBiquadFilter();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(f, t);
         filter.type = 'lowpass';
-        filter.frequency.setValueAtTime(800, t);
-        filter.frequency.linearRampToValueAtTime(1400, t + 0.3);
-        filter.frequency.exponentialRampToValueAtTime(600, t + 0.85);
+        filter.frequency.setValueAtTime((ad.hullPct < 0.35 ? 520 : 820) * cutoffBoost, t);
+        filter.frequency.linearRampToValueAtTime(1400 * cutoffBoost, t + 0.3);
+        filter.frequency.exponentialRampToValueAtTime(580, t + 0.85);
 
         gain.gain.setValueAtTime(0.001, t);
-        gain.gain.linearRampToValueAtTime(0.08, t + 0.08);
+        gain.gain.linearRampToValueAtTime(padVol, t + 0.08);
         gain.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
 
         osc.connect(filter);
@@ -2348,13 +2472,14 @@ class RoadAudioEngine {
       });
     }
 
-    // Crisp Hi-Hat tick on offbeats
-    if (step % 4 === 2) {
+    // Stem 3: Hi-Hat & Cyber Arp (scales with speed >= 170 or combo >= 2)
+    const arpActive = ad.speedKmh >= 170 || ad.combo >= 2 || ad.isFever;
+    if (arpActive && step % 4 === 2) {
       const hhOsc = this.ctx.createOscillator();
       const hhGain = this.ctx.createGain();
       hhOsc.type = 'square';
       hhOsc.frequency.setValueAtTime(4500, t);
-      hhGain.gain.setValueAtTime(0.06, t);
+      hhGain.gain.setValueAtTime(0.055, t);
       hhGain.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
       hhOsc.connect(hhGain);
       hhGain.connect(this.musicGain);
@@ -2362,22 +2487,35 @@ class RoadAudioEngine {
       hhOsc.stop(t + 0.05);
     }
 
-    // Synth Arpeggios (in upper register)
-    if (step % 4 === 2 || step % 4 === 3) {
-      const arpNotes = [293.66, 349.23, 440.0, 523.25, 587.33];
-      const note = arpNotes[(step * 3) % arpNotes.length];
+    if (arpActive && (step % 4 === 2 || step % 4 === 3)) {
+      const mults = [4, 4.75, 6, 7.12, 8];
+      const note = root * mults[(step * 3) % mults.length];
       const arpOsc = this.ctx.createOscillator();
       const arpGain = this.ctx.createGain();
       arpOsc.type = 'sine';
       arpOsc.frequency.setValueAtTime(note, t);
 
-      arpGain.gain.setValueAtTime(0.08, t);
+      arpGain.gain.setValueAtTime(0.075, t);
       arpGain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
 
       arpOsc.connect(arpGain);
       arpGain.connect(this.musicGain);
       arpOsc.start(t);
       arpOsc.stop(t + 0.14);
+    }
+
+    // Stem 4: Overdrive / Pursuit Lead Hook (active in OVERDRIVE x5 or Heat >= 2)
+    if ((ad.isFever || ad.heatLevel >= 2) && step % 4 === 0) {
+      const leadOsc = this.ctx.createOscillator();
+      const leadGain = this.ctx.createGain();
+      leadOsc.type = 'triangle';
+      leadOsc.frequency.setValueAtTime(root * (step % 16 === 0 ? 8 : 6), t);
+      leadGain.gain.setValueAtTime(0.07, t);
+      leadGain.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+      leadOsc.connect(leadGain);
+      leadGain.connect(this.musicGain);
+      leadOsc.start(t);
+      leadOsc.stop(t + 0.18);
     }
   }
 }

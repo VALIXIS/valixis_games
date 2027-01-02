@@ -2,6 +2,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { audio } from './audio.js';
 import { WorldManager } from './world.js';
 import {
@@ -109,6 +112,10 @@ class RoadRiotGame {
     this.multiplier = 1;
     this.multiplierTimer = 0;
     this.isFever = false;
+    this.hitstopTimer = 0;
+    this._wasBoostingLastFrame = false;
+    this._pbSplitsShown = new Set();
+    this._nextRivalDist = 1500;
     this.camShake = 0;
     this.keys = new Set();
     this.mouseTargetX = 0;
@@ -919,6 +926,13 @@ class RoadRiotGame {
       this.interceptorSuspects.forEach(s => {
         if (s.mesh && this.scene) {
           this.scene.remove(s.mesh);
+          s.mesh.traverse(child => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+              if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+              else child.material.dispose();
+            }
+          });
         }
       });
       this.interceptorSuspects = [];
@@ -930,6 +944,13 @@ class RoadRiotGame {
       this.spikeStrips.forEach(sp => {
         if (sp.mesh && this.scene) {
           this.scene.remove(sp.mesh);
+          sp.mesh.traverse(child => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+              if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+              else child.material.dispose();
+            }
+          });
         }
       });
       this.spikeStrips = [];
@@ -1313,12 +1334,12 @@ class RoadRiotGame {
       this.player.nitro = 100;
       this.player.speed = Math.max(this.player.speed, 320);
       this.player.isBoosting = true;
-      this.toast('⚡ SPEED BOOSTER COLLECTED! MAX NITRO ENGAGED', 'gold');
+      this.toast('SPEED BOOST • MAX NITRO', 'gold');
       this.vibrate([60, 40, 100]);
     } else if (p.kind === 'shield') {
       this.activeShield = true;
       this.initShieldMesh();
-      this.toast('🛡️ KINETIC SHIELD ACTIVATED! 1-HIT DEFLECTION', 'cyan');
+      this.toast('SHIELD ACTIVE', 'cyan');
       this.vibrate(80);
     } else if (p.kind === 'emp') {
       this.triggerEliminationEmp();
@@ -1349,7 +1370,7 @@ class RoadRiotGame {
         }
       });
     }
-    this.toast(`⚡ KINETIC EMP FIRED! ${disabledCount} RIVALS DISABLED`, 'magenta');
+    this.toast(`EMP FIRED • ${disabledCount} DISABLED`, 'magenta');
   }
 
   eliminateLastPlaceVehicle() {
@@ -1371,7 +1392,7 @@ class RoadRiotGame {
       audio.playEliminationExplosion();
       this.camShake = 1.0;
       this.vibrate([200, 100, 400]);
-      this.toast('💥 ELIMINATED! YOU WERE IN LAST PLACE!', 'red');
+      this.toast('ELIMINATED • LAST PLACE', 'red');
       this.gameOver(false, false);
       return;
     }
@@ -1388,12 +1409,12 @@ class RoadRiotGame {
     this.vibrate([100, 60, 220]);
 
     const remainingCount = this.eliminationRivals.filter(r => !r.eliminated).length + 1; // +1 for player
-    this.toast(`🔥 ELIMINATED: ${elimRival.name} DETONATED! (${remainingCount} LEFT)`, 'red');
+    this.toast(`${elimRival.name} OUT • ${remainingCount} LEFT`, 'red');
 
     // Check Victory Condition: If remaining rivals is 0, player wins!
     const activeAfter = this.eliminationRivals.filter(r => !r.eliminated);
     if (activeAfter.length === 0) {
-      this.toast('🏆 CHAMPION! SOLE SURVIVOR OF THE 8-CAR BATTLE!', 'gold');
+      this.toast('CHAMPION • SOLE SURVIVOR', 'gold');
       progression.addCoins(5000);
       this.score += 10000;
       this.gameOver(true, true);
@@ -1732,11 +1753,31 @@ class RoadRiotGame {
   }
 
   initPostProcessing() {
-    // EffectComposer & UnrealBloomPass disabled on Potato/Mid/default to save full-res FP16 FBO allocations
-    this.bloomEnabled = false;
-    this.composer = null;
-    this.bloomPass = null;
-    this.renderPass = null;
+    const manualBloom = progression.data?.settings?.hdrBloom;
+    const wantBloom = typeof manualBloom === 'boolean' ? manualBloom : Boolean(this.tierConfig?.bloom);
+    if (!wantBloom || !this.renderer || !this.scene || !this.camera) {
+      if (this.composer && typeof this.composer.dispose === 'function') this.composer.dispose();
+      this.bloomEnabled = false;
+      this.composer = null;
+      this.bloomPass = null;
+      this.renderPass = null;
+      return;
+    }
+    try {
+      const w = Math.max(320, Math.floor((window.innerWidth || 1280) * 0.5));
+      const h = Math.max(180, Math.floor((window.innerHeight || 720) * 0.5));
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.setSize(w, h);
+      this.renderPass = new RenderPass(this.scene, this.camera);
+      this.composer.addPass(this.renderPass);
+      this.bloomPass = new UnrealBloomPass(new THREE.Vector2(w, h), 0.46, 0.45, 0.78);
+      this.composer.addPass(this.bloomPass);
+      this.bloomEnabled = true;
+    } catch (e) {
+      this.bloomEnabled = false;
+      this.composer = null;
+      this.bloomPass = null;
+    }
   }
 
   applyGraphicsQuality(quality, isManual = true) {
@@ -1771,7 +1812,7 @@ class RoadRiotGame {
       this.scene.fog.near = this.tierConfig.fogNear || 95;
       this.scene.fog.far = this.tierConfig.fogFar || 280;
     }
-    this.bloomEnabled = false;
+    this.initPostProcessing();
     audio.liteAudio = (this.tierConfig.audioProfile === 'lite');
 
     if (this.player && this.player.setQualityTier) this.player.setQualityTier(tierId);
@@ -2040,7 +2081,42 @@ class RoadRiotGame {
 
     // Modal Triggers
     this.ui.startBtn?.addEventListener('click', () => this.startCountdown());
-    this.ui.restartBtn?.addEventListener('click', () => this.startCountdown());
+    this.ui.restartBtn?.addEventListener('click', async () => {
+      if (window.ValixisSDK && window.ValixisSDK.isPortal()) {
+        await window.ValixisSDK.requestMidgameAd();
+      }
+      this.startCountdown();
+    });
+    const doubleAdBtn = document.querySelector('#double-credits-ad-btn');
+    if (doubleAdBtn) {
+      doubleAdBtn.addEventListener('click', async () => {
+        if (this._doubleCreditsUsed || !window.ValixisSDK) return;
+        const res = await window.ValixisSDK.requestRewardedAd();
+        if (res && res.rewarded) {
+          this._doubleCreditsUsed = true;
+          const bonus = Math.max(0, Math.round(progression.activeRunStats.coinsEarned || 0));
+          if (bonus > 0) {
+            progression.data.coins += bonus;
+            progression.activeRunStats.coinsEarned += bonus;
+            progression.save?.();
+            if (this.ui.runCoinsAwarded) {
+              this.ui.runCoinsAwarded.textContent = `+${progression.activeRunStats.coinsEarned} COINS (2X!)`;
+            }
+            this.toast(`2X CREDITS BONUS! +${bonus.toLocaleString()} CR`, 'gold');
+          }
+          doubleAdBtn.style.display = 'none';
+        }
+      });
+    }
+    if (window.ValixisSDK) {
+      window.ValixisSDK.registerAudioHooks({
+        isMuted: () => Boolean(audio.isMuted),
+        mute: () => { audio.setMute(true); },
+        unmute: () => { audio.setMute(false); }
+      });
+      window.ValixisSDK.init().then(() => window.ValixisSDK.loadingStop());
+      window.ValixisSDK.loadingStart();
+    }
     this.ui.pauseRestartBtn?.addEventListener('click', () => {
       this.ui.pauseModal.classList.add('hidden');
       this.startCountdown();
@@ -2072,7 +2148,7 @@ class RoadRiotGame {
     this.ui.menuView3dBtn?.addEventListener('click', () => {
       const is3dActive = this.ui.menuModal.classList.toggle('view-3d-active');
       this.ui.menuView3dBtn.classList.toggle('active', is3dActive);
-      this.ui.menuView3dBtn.textContent = is3dActive ? '🗂 SHOW INTERFACE' : '👁 3D VIEW';
+      this.ui.menuView3dBtn.textContent = is3dActive ? 'SHOW INTERFACE' : '3D VIEW';
       this.toast(is3dActive ? 'IMMERSIVE 3D SHOWCASE MODE' : 'RACE HUD RESTORED', 'cyan');
     });
 
@@ -2102,7 +2178,7 @@ class RoadRiotGame {
     this.ui.tabCarsBtn?.addEventListener('click', () => {
       this.ui.garageTuningPanel?.classList.remove('minimized');
       if (this.ui.tabViewCarBtn) {
-        this.ui.tabViewCarBtn.textContent = '👁 3D VIEW';
+        this.ui.tabViewCarBtn.textContent = '3D VIEW';
         this.ui.tabViewCarBtn.classList.remove('active');
       }
       this.ui.tabCarsBtn.classList.add('active');
@@ -2114,7 +2190,7 @@ class RoadRiotGame {
     this.ui.tabAchievementsBtn?.addEventListener('click', () => {
       this.ui.garageTuningPanel?.classList.remove('minimized');
       if (this.ui.tabViewCarBtn) {
-        this.ui.tabViewCarBtn.textContent = '👁 3D VIEW';
+        this.ui.tabViewCarBtn.textContent = '3D VIEW';
         this.ui.tabViewCarBtn.classList.remove('active');
       }
       this.ui.tabAchievementsBtn.classList.add('active');
@@ -2127,7 +2203,7 @@ class RoadRiotGame {
     this.ui.tabViewCarBtn?.addEventListener('click', () => {
       if (!this.ui.garageTuningPanel) return;
       const isMin = this.ui.garageTuningPanel.classList.toggle('minimized');
-      this.ui.tabViewCarBtn.textContent = isMin ? '🗂 PANEL' : '👁 3D VIEW';
+      this.ui.tabViewCarBtn.textContent = isMin ? 'PANEL' : '3D VIEW';
       this.ui.tabViewCarBtn.classList.toggle('active', isMin);
     });
 
@@ -2434,6 +2510,66 @@ class RoadRiotGame {
     this.ui.qualityBtns?.forEach(b => {
       b.addEventListener('click', () => {
         this.applyGraphicsQuality(b.dataset.quality);
+      });
+    });
+
+    const bloomBtn = document.querySelector('#toggle-hdr-bloom');
+    const planarBtn = document.querySelector('#toggle-planar-reflections');
+    const syncAvToggleLabels = () => {
+      if (bloomBtn) {
+        const v = progression.data.settings.hdrBloom;
+        bloomBtn.textContent = v === true ? 'ON' : (v === false ? 'OFF' : 'AUTO');
+        bloomBtn.classList.toggle('active', v === true || (v === undefined && Boolean(this.tierConfig?.bloom)));
+      }
+      if (planarBtn) {
+        const v = progression.data.settings.planarReflections;
+        planarBtn.textContent = v === true ? 'ON' : (v === false ? 'OFF' : 'AUTO');
+        planarBtn.classList.toggle('active', v === true || (v === undefined && Boolean(this.tierConfig?.planarReflections)));
+      }
+    };
+    syncAvToggleLabels();
+    bloomBtn?.addEventListener('click', () => {
+      const cur = progression.data.settings.hdrBloom;
+      progression.data.settings.hdrBloom = cur === true ? false : true;
+      progression.save();
+      this.initPostProcessing();
+      syncAvToggleLabels();
+    });
+    planarBtn?.addEventListener('click', () => {
+      const cur = progression.data.settings.planarReflections;
+      const next = cur === true ? false : true;
+      progression.data.settings.planarReflections = next;
+      progression.save();
+      if (this.world?.tierConfig) {
+        this.world.tierConfig = { ...this.world.tierConfig, planarReflections: next };
+        if (!next) this.world.disposePlanarReflection?.();
+      }
+      syncAvToggleLabels();
+    });
+
+    // F5: Quick 1-click paint & underglow swatches on Main Menu
+    document.querySelectorAll('.quick-swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const paintHex = btn.dataset.paint;
+        const glowHex = btn.dataset.glow;
+        if (!paintHex) return;
+        document.querySelectorAll('.quick-swatch').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        const paintNum = parseInt(paintHex.replace('#', ''), 16);
+        const glowNum = glowHex ? parseInt(glowHex.replace('#', ''), 16) : this.player?.underglowColor;
+        if (this.player) {
+          this.player.paintColor = paintNum;
+          if (glowNum !== undefined) this.player.underglowColor = glowNum;
+          this.player.rebuildCarModel?.();
+          if (this.player.underglowQuad?.material) this.player.underglowQuad.material.color.setHex(glowNum);
+          if (this.player.underglowLight) this.player.underglowLight.color.setHex(glowNum);
+        }
+        if (progression.setVehicleLivery) {
+          progression.setVehicleLivery(this.player?.currentVehicleId || 'apex', {
+            paint: paintNum,
+            glow: glowNum
+          });
+        }
       });
     });
 
@@ -2966,9 +3102,15 @@ class RoadRiotGame {
     this.multiplier = 1;
     this.multiplierTimer = 0;
     this.isFever = false;
+    this.hitstopTimer = 0;
+    this._wasBoostingLastFrame = false;
+    this._pbSplitsShown = new Set();
+    this._nextRivalDist = 1500;
     this.camShake = 0;
 
     progression.resetRunStats();
+    this._doubleCreditsUsed = false;
+    if (window.ValixisSDK) window.ValixisSDK.gameplayStart();
     this.traffic.clear();
     this.world.reset();
     if (this.npcCars) this.npcCars.forEach((npc, i) => { npc.reset(i * 35); npc.setVisible(this.tierConfig.id !== 'potato'); });
@@ -3152,11 +3294,18 @@ class RoadRiotGame {
     this.multiplier = 1;
     this.multiplierTimer = 0;
     this.isFever = false;
+    this.hitstopTimer = 0;
+    this._wasBoostingLastFrame = false;
+    this._pbSplitsShown = new Set();
+    this._nextRivalDist = 1500;
     this.camShake = 0;
     this.turntableAngle = 0;
     this.player.mesh.rotation.set(0, 0, 0);
     if (this.player.chassis) this.player.chassis.rotation.set(0, 0, 0);
     this.triggerHeroOpeningLine();
+    if (this.traffic?.seedInitialTraffic) {
+      this.traffic.seedInitialTraffic();
+    }
 
     // Calibrate Checkpoint Distance:
     // Sprint Mode: Exactly halfway through the 1,500m race (750m)!
@@ -3199,6 +3348,10 @@ class RoadRiotGame {
 
   gameOver(isSprintFinish = false, isWinner = false) {
     this.state = 'GAMEOVER';
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('overdrive-active');
+    }
+    if (window.ValixisSDK) window.ValixisSDK.gameplayStop();
     if (this.ui.checkpointBanner) this.ui.checkpointBanner.classList.add('hidden');
     if (this.ui.overlayRedAlert) this.ui.overlayRedAlert.classList.add('hidden');
     if (this.ui.draftingContainer) this.ui.draftingContainer.classList.add('hidden');
@@ -3313,6 +3466,17 @@ class RoadRiotGame {
       `;
     }
 
+    if (this.distance > previousBestDist && this.distance > 10) {
+        if (window.ValixisSDK) window.ValixisSDK.happytime();
+      } else if (isWinner && window.ValixisSDK) {
+        window.ValixisSDK.happytime();
+      }
+      const doubleAdBtn = document.querySelector('#double-credits-ad-btn');
+      if (doubleAdBtn) {
+        const canDouble = !this._doubleCreditsUsed && (progression.activeRunStats.coinsEarned || 0) > 0 && window.ValixisSDK && window.ValixisSDK.canShowRewarded();
+        doubleAdBtn.style.display = canDouble ? '' : 'none';
+      }
+      if (this.ui.hud) { /* keep hud hidden below */ }
     this.ui.hud.classList.add('hidden');
     this.ui.mobileInterceptorCluster?.classList.add('hidden');
     this.ui.firstRunHint?.classList.add('hidden');
@@ -3322,12 +3486,14 @@ class RoadRiotGame {
   togglePause() {
     if (this.state === 'RUNNING') {
       this.state = 'PAUSED';
+      if (window.ValixisSDK) window.ValixisSDK.gameplayStop();
       audio.stopEngine();
       audio.stopMusic();
       this.ui.pauseModal.classList.remove('hidden');
       this.ui.mobileControls?.classList.add('hidden');
     } else if (this.state === 'PAUSED') {
       this.state = 'RUNNING';
+      if (window.ValixisSDK) window.ValixisSDK.gameplayStart();
       audio.startEngine();
       audio.startMusic();
       this.ui.pauseModal.classList.add('hidden');
@@ -3344,11 +3510,27 @@ class RoadRiotGame {
   }
 
   toast(text, theme = 'cyan') {
-    const el = document.createElement('div');
+    if (!this.ui?.announcer || !text) return;
+    const clean = String(text).trim();
+    const now = Date.now();
+    // Deduplicate identical messages within 1.2s
+    if (this._lastToastText === clean && now - (this._lastToastTime || 0) < 1200) return;
+    this._lastToastText = clean;
+    this._lastToastTime = now;
+    // Strictly single-slot minimal notification (replace existing pill in place, never stack!)
+    clearTimeout(this._toastTimer);
+    let el = this.ui.announcer.querySelector('.floating-toast');
+    if (!el) {
+      el = document.createElement('div');
+      this.ui.announcer.appendChild(el);
+    }
     el.className = `floating-toast ${theme}`;
-    el.textContent = text;
-    this.ui.announcer.appendChild(el);
-    setTimeout(() => el.remove(), 1900);
+    el.textContent = clean;
+    el.style.opacity = '1';
+    this._toastTimer = setTimeout(() => {
+      el.style.opacity = '0';
+      setTimeout(() => { if (el.style.opacity === '0') el.remove(); }, 180);
+    }, 1500);
   }
 
   spawnScorePopup(text, color = '#00ff88') {
@@ -3423,7 +3605,7 @@ class RoadRiotGame {
 
     this.ui.garageTuningPanel?.classList.remove('minimized');
     if (this.ui.tabViewCarBtn) {
-      this.ui.tabViewCarBtn.textContent = '👁 3D VIEW';
+      this.ui.tabViewCarBtn.textContent = '3D VIEW';
       this.ui.tabViewCarBtn.classList.remove('active');
     }
 
@@ -3630,12 +3812,12 @@ class RoadRiotGame {
     // Visual Performance Upgrades (Day 22: 6 Component Tuning Trees, Stage 0 to 5)
     const upg = progression.data.upgrades[carId] || { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 };
     const statRows = [
-      { key: 'topSpeed', icon: '🚀', label: 'POWERTRAIN & ECU', badge: 'ECU', base: car.baseStats.topSpeed, mult: 9, unit: 'KM/H', stepBonus: 15 },
-      { key: 'accel', icon: '⚡', label: 'FORCED INDUCTION', badge: 'TURBO', base: car.baseStats.accel, mult: 0.22, unit: '/ 10', stepBonus: 0.4 },
-      { key: 'handling', icon: '🎯', label: 'SUSPENSION & CAMBER', badge: 'COILOVER', base: car.baseStats.handling, mult: 0.24, unit: '/ 10', stepBonus: 0.3 },
-      { key: 'braking', icon: '🛑', label: 'CERAMIC BRAKING & ABS', badge: 'CERAMIC', base: 100, mult: 1, unit: '%', stepBonus: 14 },
-      { key: 'nitro', icon: '💨', label: 'NITROUS OXIDE (N2O)', badge: 'N2O', base: car.baseStats.nitro, mult: 1, unit: '%', stepBonus: 12 },
-      { key: 'armor', icon: '🛡️', label: 'CARBON CHASSIS', badge: 'MONOCOQUE', base: car.baseStats.armor, mult: 1, unit: 'HP', stepBonus: 25 }
+      { key: 'topSpeed', icon: 'ECU', label: 'POWERTRAIN & ECU', badge: 'ECU', base: car.baseStats.topSpeed, mult: 9, unit: 'KM/H', stepBonus: 15 },
+      { key: 'accel', icon: 'TRB', label: 'FORCED INDUCTION', badge: 'TURBO', base: car.baseStats.accel, mult: 0.22, unit: '/ 10', stepBonus: 0.4 },
+      { key: 'handling', icon: 'SUS', label: 'SUSPENSION & CAMBER', badge: 'COILOVER', base: car.baseStats.handling, mult: 0.24, unit: '/ 10', stepBonus: 0.3 },
+      { key: 'braking', icon: 'BRK', label: 'CERAMIC BRAKING & ABS', badge: 'CERAMIC', base: 100, mult: 1, unit: '%', stepBonus: 14 },
+      { key: 'nitro', icon: 'N2O', label: 'NITROUS OXIDE (N2O)', badge: 'N2O', base: car.baseStats.nitro, mult: 1, unit: '%', stepBonus: 12 },
+      { key: 'armor', icon: 'ARM', label: 'CARBON CHASSIS', badge: 'MONOCOQUE', base: car.baseStats.armor, mult: 1, unit: 'HP', stepBonus: 25 }
     ];
 
     let statsHtml = '';
@@ -3936,6 +4118,53 @@ class RoadRiotGame {
 
     if (this.state !== 'RUNNING') return;
 
+    // F1: Crisp micro-hitstop freeze frame (30-40ms on takedowns / boost-pad launches)
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
+
+    // F4: OVERDRIVE Fever Mode visuals & Nitro regeneration at x5 combo
+    const overdriveActive = Boolean(this.isFever && this.multiplier >= 5);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('overdrive-active', overdriveActive);
+    }
+    if (overdriveActive && this.player) {
+      this.player.nitro = Math.min(this.player.maxNitro || 100, this.player.nitro + dt * 10);
+    }
+
+    // F8: Wastegate turbo flutter pop on Nitro release
+    if (this._wasBoostingLastFrame && !this.player?.isBoosting && audio.playWastegateFlutter) {
+      audio.playWastegateFlutter();
+    }
+    this._wasBoostingLastFrame = Boolean(this.player?.isBoosting);
+
+    // F10: Live Personal Best distance split flash (1,000m / 2,500m / 5,000m)
+    if (this._pbSplitsShown && this.distance > 0) {
+      const pbDist = Number(progression.data?.highScoreDistance || progression.data?.bestDistance || 0);
+      for (const mark of [1000, 2500, 5000]) {
+        if (this.distance >= mark && !this._pbSplitsShown.has(mark)) {
+          this._pbSplitsShown.add(mark);
+          const beatingPb = pbDist > 0 && mark >= pbDist;
+          this.toast(beatingPb ? `${mark}M • NEW PB PACE` : `${mark}M SPLIT • +${mark === 1000 ? 100 : 250} CR`, beatingPb ? 'green' : 'cyan');
+          progression.data.coins = (progression.data.coins || 0) + (mark === 1000 ? 100 : 250);
+          progression.save?.();
+        }
+      }
+    }
+
+    // F6: Named Rival Ace Milestone Bonus every 1,500m in Endless/Sprint
+    if (this.distance >= this._nextRivalDist) {
+      this._nextRivalDist += 1500;
+      const bonus = this.isFever ? 1000 : 500;
+      this.score += bonus * this.multiplier;
+      progression.data.coins = (progression.data.coins || 0) + 500;
+      progression.save?.();
+      this.spawnScorePopup(`RIVAL ACE PASSED • +500 CR`, '#ffea00');
+      this.toast('RIVAL PASSED • +500 CR', 'gold');
+      audio.play('fever');
+    }
+
     // Tactical EMP Cooldown & Triggers (E is reserved for Police Siren in INTERCEPTOR mode)
     if (this.empCooldown > 0) this.empCooldown -= dt;
     const empNonInterceptor = this.gameMode !== 'INTERCEPTOR' && (this.keys.has('KeyE') || this.keys.has('e') || this.keys.has('E'));
@@ -4068,7 +4297,10 @@ class RoadRiotGame {
     }
 
     if (isDrifting) {
-      this.score += Math.floor(dt * 90);
+      // F9: Playable weather identity (+25% drift bonus in rain, x2 in OVERDRIVE)
+      const rainMult = this.world?.weatherType === 'rain' ? 1.25 : 1.0;
+      const feverMult = (this.isFever && this.multiplier >= 5) ? 2.0 : 1.0;
+      this.score += Math.floor(dt * 90 * rainMult * feverMult);
       progression.activeRunStats.driftPoints += Math.floor(dt * 90);
       this.player.addNitro(dt * 12);
       if (Math.random() < 0.08) {
@@ -4136,6 +4368,9 @@ class RoadRiotGame {
         this.multiplier = 1;
         this.isFever = false;
         this.ui.multiplier.classList.remove('fever');
+        if (typeof document !== 'undefined' && document.body) {
+          document.body.classList.remove('overdrive-active');
+        }
       }
     }
 
@@ -4161,6 +4396,27 @@ class RoadRiotGame {
         playerX: this.player ? this.player.x : 0,
         playerZ: this.player && this.player.mesh ? this.player.mesh.position.z : -8,
         nearbyVehicles
+      });
+    }
+    if (audio.tickGranular && this.tierConfig?.granularAudio !== false) {
+      audio.tickGranular(dt, {
+        speedKmh: kmh,
+        isDrifting,
+        onBlackIce: Boolean(this.player?.onBlackIce),
+        isBraking: isBrakingKey,
+        isBoosting: Boolean(this.player?.isBoosting),
+        throttleLoad: this.player?.throttleInput ?? 1.0
+      });
+    }
+    if (audio.updateAdaptiveState) {
+      audio.updateAdaptiveState({
+        speedKmh: kmh,
+        combo: this.multiplier || 1,
+        heatLevel: this.heatLevel || 0,
+        isFever: Boolean(this.isFever && this.multiplier >= 5),
+        hullPct: (this.player?.hull || 100) / Math.max(1, this.player?.maxHull || 100),
+        biome: this.world?.currentTheme || 'cyberpunk',
+        inTunnel: Boolean(this.world?.isInsideTunnel)
       });
     }
 
@@ -4210,25 +4466,28 @@ class RoadRiotGame {
       const relX = this.player.x - ramp.lane;
       const absX = Math.abs(relX);
 
-      // Footprint: length is 4.8 (-2.4 to +2.4 relative to rampWorldZ), width is 2.8 (-1.4 to +1.4)
-      if (relZ >= -2.4 && relZ <= 2.4) {
-        if (absX < 1.45) {
-          // DRIVING ON THE RAMP DECK: Solid physical incline elevation & smooth incline pitch
-          const progress = Math.max(0, Math.min(1, (2.4 - relZ) / 4.8)); // 0 at entrance, 1 at takeoff lip
-          const deckY = 0.03 + progress * 1.32;
-          this.player.setRampElevation(deckY, -0.24);
+      // Footprint matches smooth 7.2m curved-entry jump ramp (-3.6 to +3.6 relative to rampWorldZ)
+      const rampLen = ramp.length || 7.2;
+      const rampHL = rampLen * 0.5;
+      if (relZ >= -rampHL && relZ <= rampHL) {
+        if (absX < 1.50) {
+          // Smooth quadratic elevation matching world.js createJumpRamp()
+          const p = Math.max(0, Math.min(1, (rampHL - relZ) / rampLen));
+          const curve = 0.6 * p * p + 0.4 * p;
+          const deckY = 0.02 + curve * 1.33;
+          const slopePitch = -Math.atan((1.33 * (1.2 * p + 0.4)) / rampLen);
+          this.player.setRampElevation(deckY, slopePitch);
 
-          // Launch takeoff when reaching lip (-1.8 to -2.4)
-          if (relZ <= -1.8 && !ramp.triggered) {
+          // Launch takeoff cleanly near lip
+          if (relZ <= -(rampHL - 0.65) && !ramp.triggered) {
             ramp.triggered = true;
-            this.player.triggerJump(18, deckY);
+            this.player.triggerJump(18.5, deckY);
             audio.play('ramp_launch');
-            this.toast('STUNT AIRTIME LAUNCH', 'gold');
+            this.toast('AIRTIME LAUNCH', 'gold');
             this.score += 500 * this.multiplier;
             progression.activeRunStats.rampsJumped++;
-            this.spawnScorePopup('+500 STUNT JUMP', '#ffea00');
-            this.vibrate([60, 40, 80]);
-            this.camShake = 0.25;
+            this.vibrate([50, 30, 70]);
+            this.camShake = 0.22;
           }
         } else if (absX >= 1.45 && absX <= 2.15 && !this.player.isAirborne) {
           // SOLID GUARDRAIL: Smooth deflection without stopping or damaging the car
@@ -4285,7 +4544,7 @@ class RoadRiotGame {
         if (this.ui.draftingPct) this.ui.draftingPct.textContent = `${pct}%`;
         if (this.ui.draftingFill) this.ui.draftingFill.style.width = `${pct}%`;
         if (this.ui.draftingHint) {
-          this.ui.draftingHint.textContent = this.draftCharge >= 1.0 ? '⚡ SLINGSHOT READY! LAUNCHING...' : 'CHARGING SLINGSHOT CATAPULT...';
+          this.ui.draftingHint.textContent = this.draftCharge >= 1.0 ? 'SLINGSHOT READY' : 'CHARGING SLINGSHOT';
           this.ui.draftingHint.style.color = this.draftCharge >= 1.0 ? '#00ffcc' : '#a7f3d0';
         }
       }
@@ -4316,7 +4575,7 @@ class RoadRiotGame {
     // Stage Finish Line for ENDLESS (5,000m) so players bank credits & upgrade in Garage
     if (this.gameMode === 'ENDLESS' && this.distance >= 5000) {
       progression.awardPodiumBonus(1);
-      this.toast('🏁 STAGE COMPLETE! +1,500 CR BONUS!', 'gold');
+      this.toast('STAGE CLEAR • +1,500 CR', 'gold');
       this.gameOver(true, true);
       return;
     }
@@ -4334,7 +4593,7 @@ class RoadRiotGame {
         audio.play('speed_trap');
         const trapCr = progression.recordEconomyEvent('speedTrap', 1);
         progression.recordSpeedTrapLeaderboard(this.world.currentBiome || 'neon', kmh, progression.getDriverHandle(), this.player.currentVehicleId);
-        this.toast(`📸 RADAR SPEED TRAP: ${Math.round(kmh)} KM/H! +350 PTS (+${trapCr} CR)`, 'gold');
+        this.toast(`SPEED TRAP ${Math.round(kmh)} KM/H • +${trapCr} CR`, 'gold');
         this.score += 350 * this.multiplier;
         this.increaseHeat(1);
       }
@@ -4354,7 +4613,7 @@ class RoadRiotGame {
       this.policeActive = true;
       audio.startPoliceSiren();
       const hasInterceptor = activePoliceList.some(v => v.isInterceptor);
-      this.toast(hasInterceptor ? '🚨 TACTICAL INTERCEPTOR IN PURSUIT!' : '🚨 HIGHWAY PATROL CRUISER IN PURSUIT!', 'magenta');
+      this.toast(hasInterceptor ? 'INTERCEPTOR IN PURSUIT' : 'PATROL IN PURSUIT', 'magenta');
     }
 
     if (this.policeActive) {
@@ -4387,7 +4646,7 @@ class RoadRiotGame {
           pv.speed = Math.max(14, pv.speed * 0.7);
         });
         audio.stopPoliceSiren();
-        this.toast('🚓 PURSUIT EVADED! +750 BOUNTY CREDITS (HEAT -1)', 'gold');
+        this.toast('PURSUIT EVADED • +750 CR', 'gold');
         progression.activeRunStats.coinsEarned += evasion.bonusCredits;
         progression.data.coins += evasion.bonusCredits;
         progression.save();
@@ -4419,19 +4678,20 @@ class RoadRiotGame {
         if (this.traffic.spawnSparks) {
           this.traffic.spawnSparks(this.scratchVec.set(this.player.x, 0.4, this.player.mesh.position.z), 14, 0xff0044);
         }
-        this.toast('🚨 INTERCEPTOR PIT MANEUVER IMPACT!', 'magenta');
+        this.toast('PIT IMPACT', 'magenta');
         this.showDamageOverlay();
         if (this.player.hull <= 0) {
           this.gameOver(false, false);
         }
       },
       onNearMiss: (v) => {
-        const crEarned = progression.recordEconomyEvent('nearMiss', 1);
-        this.score += 250 * this.multiplier;
+        const crMult = (this.isFever && this.multiplier >= 5) ? 2 : 1;
+        const crEarned = progression.recordEconomyEvent('nearMiss', crMult);
+        this.score += 250 * this.multiplier * crMult;
         this.player.addNitro(18);
-        audio.play('nearmiss');
+        audio.play('nearmiss', { pitch: 1.0 + Math.min(0.45, (this.multiplier - 1) * 0.1) });
         this.vibrate(40);
-        this.spawnScorePopup(`+${250 * this.multiplier} NEAR MISS (+${crEarned} CR)`, '#00d9ff');
+        this.spawnScorePopup(`+${250 * this.multiplier * crMult} NEAR MISS (+${crEarned} CR)`, '#00d9ff');
 
         this.nearMissChain++;
         this.nearMissChainTimer = 4.0;
@@ -4833,7 +5093,7 @@ class RoadRiotGame {
             if (this.traffic.spawnSparks) {
               this.traffic.spawnSparks(this.scratchVec.set(this.player.x, 0.5, this.player.mesh.position.z), 18, 0xff0044);
             }
-            this.toast('💥 HEAVY SWAT ROADBLOCK IMPACT!', 'magenta');
+            this.toast('ROADBLOCK IMPACT', 'magenta');
             if (this.player.hull <= 0) {
               this.gameOver(false, false);
               return;
@@ -4886,7 +5146,7 @@ class RoadRiotGame {
           this.player.triggerSpeedBoost(1.5, 2.5); // Instant supersonic nitro boost surge!
           progression.activeRunStats.coinsEarned += 25;
           this.score += 350;
-          this.spawnScorePopup('⚡ NITRO SURGE! +350 PTS', '#00d9ff');
+          this.toast('NITRO SURGE • +350', 'cyan');
           this.toast('SUPERCHARGED NITRO BOOST ACTIVATED!', 'cyan');
         } else if (c.type === 'repair') {
           audio.play('repair');
@@ -4894,7 +5154,7 @@ class RoadRiotGame {
           const healed = this.player.repairHull(35);
           progression.activeRunStats.coinsEarned += 20;
           this.score += 400;
-          this.spawnScorePopup(`💚 LIFE PACK! +${healed} HP`, '#00ff88');
+          this.toast(`REPAIR • +${healed} HP`, 'green');
           this.toast(`LIFE PACK ACQUIRED! +${healed} HP REPAIRED`, 'green');
           if (this.player.hull > 25 && this.ui.overlayRedAlert) {
             this.ui.overlayRedAlert.classList.add('hidden');
@@ -5510,7 +5770,7 @@ class RoadRiotGame {
     const newLevel = Math.floor(this.heatLevel);
     this.updateHeatHud();
     if (newLevel > oldLevel && newLevel >= 1) {
-      this.toast(`🚨 HEAT LEVEL ${newLevel}! HIGHWAY PATROL ALERTED`, 'magenta');
+      this.toast(`HEAT LEVEL ${newLevel}`, 'magenta');
       audio.play('fever');
     }
   }
@@ -5521,6 +5781,53 @@ class RoadRiotGame {
 
   triggerKineticEmp() {
     if (this.state !== 'RUNNING') return;
+
+    // F1: Crisp micro-hitstop freeze frame (30-40ms on takedowns / boost-pad launches)
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - dt);
+      return;
+    }
+
+    // F4: OVERDRIVE Fever Mode visuals & Nitro regeneration at x5 combo
+    const overdriveActive = Boolean(this.isFever && this.multiplier >= 5);
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('overdrive-active', overdriveActive);
+    }
+    if (overdriveActive && this.player) {
+      this.player.nitro = Math.min(this.player.maxNitro || 100, this.player.nitro + dt * 10);
+    }
+
+    // F8: Wastegate turbo flutter pop on Nitro release
+    if (this._wasBoostingLastFrame && !this.player?.isBoosting && audio.playWastegateFlutter) {
+      audio.playWastegateFlutter();
+    }
+    this._wasBoostingLastFrame = Boolean(this.player?.isBoosting);
+
+    // F10: Live Personal Best distance split flash (1,000m / 2,500m / 5,000m)
+    if (this._pbSplitsShown && this.distance > 0) {
+      const pbDist = Number(progression.data?.highScoreDistance || progression.data?.bestDistance || 0);
+      for (const mark of [1000, 2500, 5000]) {
+        if (this.distance >= mark && !this._pbSplitsShown.has(mark)) {
+          this._pbSplitsShown.add(mark);
+          const beatingPb = pbDist > 0 && mark >= pbDist;
+          this.toast(beatingPb ? `${mark}M • NEW PB PACE` : `${mark}M SPLIT • +${mark === 1000 ? 100 : 250} CR`, beatingPb ? 'green' : 'cyan');
+          progression.data.coins = (progression.data.coins || 0) + (mark === 1000 ? 100 : 250);
+          progression.save?.();
+        }
+      }
+    }
+
+    // F6: Named Rival Ace Milestone Bonus every 1,500m in Endless/Sprint
+    if (this.distance >= this._nextRivalDist) {
+      this._nextRivalDist += 1500;
+      const bonus = this.isFever ? 1000 : 500;
+      this.score += bonus * this.multiplier;
+      progression.data.coins = (progression.data.coins || 0) + 500;
+      progression.save?.();
+      this.spawnScorePopup(`RIVAL ACE PASSED • +500 CR`, '#ffea00');
+      this.toast('RIVAL PASSED • +500 CR', 'gold');
+      audio.play('fever');
+    }
     if (this.empCooldown > 0) return;
     if (this.player.nitro < 25) {
       this.toast('EMP REQUIRES 25% NITRO OVERDRIVE CHARGE', 'magenta');
@@ -5566,7 +5873,7 @@ class RoadRiotGame {
       });
     }
 
-    this.toast(`⚡ KINETIC EMP SHOCKWAVE DISCHARGED! ${clearedCount} CARS CLEARED`, 'cyan');
+    this.toast(`EMP • ${clearedCount} CLEARED`, 'cyan');
     this.spawnScorePopup('+300 KINETIC EMP', '#00f0ff');
     this.score += 300;
   }
@@ -6011,6 +6318,9 @@ class RoadRiotGame {
     const updateMs = performance.now() - tUpdate0;
 
     const tRender0 = performance.now();
+    if (this.world?.renderPlanarReflection) {
+      this.world.renderPlanarReflection(this.renderer, this.camera);
+    }
     if (this.bloomEnabled && this.composer) {
       this.composer.render();
     } else {

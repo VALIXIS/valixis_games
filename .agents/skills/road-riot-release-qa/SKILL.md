@@ -30,7 +30,13 @@ description: >-
    - Contains `manifest.json`, `js/shareCard.js`, and build-hashed `sw.js` (excluding unused `shop.js`/`shop.css` from precache).
 3. **Live Headless Chrome CDP Benchmark & Screenshots**
    Run against a local Node HTTP server using SwiftShader WebGL + `Emulation.setCPUThrottlingRate: 4`:
-   - **Potato tier** (`quality: 'potato'`): verify `errors: []`, `failedLocalUrls: []`, `triangles <= 2500`, `calls <= 90`, and **zero unbounded growth** in `renderer.info.memory.geometries`/`textures` across 10 biome switches (`midnight` -> `canyon` -> `neotokyo` -> `arctic`) + restart loop.
+   - **Auto-detected default tier** AND **Potato tier**: verify `errors: []`, `failedLocalUrls: []`, sky/sun NOT clipped (`skyRadius < cameraFar`), and **zero unbounded growth** in `renderer.info.memory.geometries`/`textures` across 10 biome switches (`midnight` -> `canyon` -> `neotokyo` -> `arctic`) + restart loop.
+   - **Player-Eye Visual & Feel Audit** (critique EVERY screenshot harshly as a first-time player):
+     - Is the **sky vibrant** (not pitch black)? Is the sun/horizon visible?
+     - Do **buildings have lit windows** and sit grounded on the horizon (no floating dark slabs)?
+     - Does the **live 3D car** look worthy of the Menu preview card (highlights, rims, lamps, proportions)?
+     - Are **traffic cars, coins, ramps, and boost pads** instantly recognizable at 250+ KM/H?
+     - Do steering, braking, drifting, Nitro, crashes, and near-misses feel **exciting and responsive**?
    - **Visual screenshots** (open and inspect every PNG with `read_file`):
      - Desktop `1280×720`: Menu (`?challenge=1500&name=TestRival`), active run, Game Over (verify all 4 share buttons sit **above the fold** with zero scroll).
      - Mobile portrait `390×844` & landscape `844×390`: Quick Play hero (`#mobile-controls` hidden), active run (Left/Right arrows, zero overlap/clipping, `INTERCEPTOR` shows `SPIKE`/`SIREN` + `EMP=KeyF`), Game Over (`scrollWidth <= innerWidth`).
