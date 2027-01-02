@@ -1603,9 +1603,17 @@ export class WorldManager {
       });
     }
 
-    // 4. Emissive Amber Sodium Luminaire Strip (PointLight only on opt-in High tier; 0 lights on Potato/Mid!)
-    const luminaireGeo = new THREE.BoxGeometry(0.7, 0.18, 6.5);
-    const luminaireMat = new THREE.MeshBasicMaterial({ color: 0xffaa22 });
+    // 4. Emissive Amber Sodium Luminaire + Side Wall Reflector Strips (0 extra dynamic lights!)
+    const stripGeo = new THREE.BoxGeometry(0.18, 0.16, this.segmentLength);
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xffb833 });
+    [-9.68, 9.68].forEach(x => {
+      const wallStrip = new THREE.Mesh(stripGeo, stripMat);
+      wallStrip.position.set(x, 2.2, 0);
+      parent.add(wallStrip);
+    });
+
+    const luminaireGeo = new THREE.BoxGeometry(2.6, 0.20, 8.5);
+    const luminaireMat = new THREE.MeshBasicMaterial({ color: 0xffcc55 });
     const luminaire = new THREE.Mesh(luminaireGeo, luminaireMat);
     luminaire.position.set(0, 5.4, 0);
     parent.add(luminaire);
@@ -3092,11 +3100,11 @@ export class WorldManager {
     let targetHemiIntensity = THREE.MathUtils.lerp(fromState.hemiIntensity, toState.hemiIntensity, smoothT);
     let targetMoonIntensity = THREE.MathUtils.lerp(fromState.moonIntensity, toState.moonIntensity, smoothT);
 
-    // Subterranean tunnel occlusion dims direct sunlight & skylight
+    // Subterranean tunnel occlusion keeps road & traffic clearly lit on ALL tiers
     if (this.tunnelTransition > 0.01) {
-      targetSunIntensity = THREE.MathUtils.lerp(targetSunIntensity, 0.25, this.tunnelTransition);
-      targetHemiIntensity = THREE.MathUtils.lerp(targetHemiIntensity, 0.45, this.tunnelTransition);
-      targetMoonIntensity = THREE.MathUtils.lerp(targetMoonIntensity, 0.15, this.tunnelTransition);
+      targetSunIntensity = THREE.MathUtils.lerp(targetSunIntensity, 1.25, this.tunnelTransition);
+      targetHemiIntensity = THREE.MathUtils.lerp(targetHemiIntensity, 1.55, this.tunnelTransition);
+      targetMoonIntensity = THREE.MathUtils.lerp(targetMoonIntensity, 0.45, this.tunnelTransition);
     }
 
     this.dirLight.intensity = targetSunIntensity;
@@ -3133,13 +3141,14 @@ export class WorldManager {
       this.scene.fog.color.copy(this._targetFogColor);
     }
 
-    // Celestial Sun Disc (keep strictly inside cameraFar via _syncSkyToCameraFar!)
+    // Celestial Sun Disc (always cleanly framed above highway horizon & inside cameraFar!)
     if (this.sunMesh) {
       const camFar = (this.tierConfig && this.tierConfig.cameraFar) ? this.tierConfig.cameraFar : 300;
       const sunP = this.dirLight.position;
-      this.sunMesh.position.set(sunP.x * 1.15, Math.max(-10, sunP.y * 0.85), -Math.floor(camFar * 0.72));
+      const sunY = Math.max(24, Math.min(camFar * 0.22, Math.max(sunP.y * 0.75, camFar * 0.16)));
+      this.sunMesh.position.set(-10, sunY, -Math.floor(camFar * 0.72));
       this.sunMesh.material.color.copy(this._targetSunColor);
-      this.sunMesh.visible = (sunP.y > -10 && this.tunnelTransition < 0.9);
+      this.sunMesh.visible = (this.tunnelTransition < 0.85);
     }
 
     // Stars particle field

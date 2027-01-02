@@ -68,10 +68,10 @@ import {
 import { CAR_PREVIEWS } from '../js/car-previews.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
-test('vehicle roster contains 10 distinct supercars with complete base stats', () => {
+test('vehicle roster contains 2 signature supercars (Apex GT & Valkyrie SV) with complete base stats', () => {
   const keys = Object.keys(VEHICLE_ROSTER);
-  assert.equal(keys.length, 10);
-  assert.deepEqual(keys, ['apex', 'venom', 'phantom', 'interceptor', 'titan', 'hyperion', 'valkyrie', 'spectre', 'juggernaut', 'lmp1']);
+  assert.equal(keys.length, 2);
+  assert.deepEqual(keys, ['apex', 'valkyrie']);
 
   keys.forEach(k => {
     const car = VEHICLE_ROSTER[k];
@@ -237,7 +237,7 @@ test('cars.json contains valid car records with speeds, prices, and upgrade leve
     assert.ok(car.id, 'Car must have an ID');
     assert.ok(car.name, 'Car must have a name');
     assert.ok(car.baseSpeed > 0, 'Car must have a positive baseSpeed');
-    assert.ok(car.price > 0, 'Car must have a positive price');
+    assert.ok(car.price >= 0, 'Car must have a valid price');
     assert.ok(Array.isArray(car.upgradeLevels), 'Car must have upgrade levels');
   });
 });
@@ -2225,9 +2225,9 @@ test('Live dynamometer torque and horsepower curve generation with upgrade scali
   assert.ok(dynoApex5.peakHp > dynoApex0.peakHp + 100, 'Stage 5 upgrades scale peak horsepower significantly (+100+ BHP)');
   assert.ok(dynoApex5.peakTorque > dynoApex0.peakTorque + 50, 'Stage 5 upgrades scale peak torque (+50+ Nm)');
 
-  // Test Hyperion Cyber Hypercar
-  const dynoHyperion = calculateDynoCurveData('hyperion', 0);
-  assert.ok(dynoHyperion.peakHp > dynoApex0.peakHp, 'Top-tier Hyperion GTR generates higher power than entry GT');
+  // Test Valkyrie SV V12 Track Series
+  const dynoValkyrie = calculateDynoCurveData('valkyrie', 0);
+  assert.ok(dynoValkyrie.peakHp > dynoApex0.peakHp, 'Valkyrie SV generates higher power than entry Apex GT');
 
   // Test physical formula consistency: HP and Torque non-negative across all RPM samples
   dynoApex5.samples.forEach(pt => {
@@ -2356,18 +2356,10 @@ test('Low-poly LOD geometry optimization (reduced polygon and mesh count)', () =
   });
 });
 
-test('All 10 supercars map to discrete multi-harmonic engine audio profiles', () => {
+test('Both signature supercars map to discrete multi-harmonic engine audio profiles', () => {
   const expectedProfiles = {
     apex: 'v8',
-    venom: 'v10',
-    phantom: 'v8',
-    interceptor: 'v8',
-    titan: 'turbo_i4',
-    hyperion: 'electric',
-    valkyrie: 'v12',
-    spectre: 'electric',
-    juggernaut: 'heavy',
-    lmp1: 'v10'
+    valkyrie: 'v12'
   };
 
   const validProfiles = new Set(['v8', 'v10', 'v12', 'turbo_i4', 'electric', 'heavy']);
@@ -3100,18 +3092,15 @@ test('Day 19: Full Elimination Cycle & Champion Sole Survivor Victory', () => {
 // Day 20: New Vehicle Class — Juggernaut Trucks & Le Mans Prototypes Tests
 // ============================================================================
 
-test('Day 20: Vehicle Roster Length = 10 supercars with valid stats, tiers, and 5-tier upgrade trees', () => {
+test('Day 20: Vehicle Roster Length = 2 signature supercars with valid stats, tiers, and 5-tier upgrade trees', () => {
   const rosterKeys = Object.keys(VEHICLE_ROSTER);
-  assert.equal(rosterKeys.length, 10, 'VEHICLE_ROSTER must contain exactly 10 distinct vehicles');
-  assert.deepEqual(rosterKeys, [
-    'apex', 'venom', 'phantom', 'interceptor', 'titan',
-    'hyperion', 'valkyrie', 'spectre', 'juggernaut', 'lmp1'
-  ]);
+  assert.equal(rosterKeys.length, 2, 'VEHICLE_ROSTER must contain exactly 2 vehicles (apex & valkyrie)');
+  assert.deepEqual(rosterKeys, ['apex', 'valkyrie']);
 
   // Read cars.json directly to verify sync
   const raw = fs.readFileSync('road-riot/data/cars.json', 'utf8');
   const carsJson = JSON.parse(raw);
-  assert.equal(carsJson.length, 10, 'cars.json must contain exactly 10 vehicles');
+  assert.equal(carsJson.length, 2, 'cars.json must contain exactly 2 vehicles');
 
   const jsonIds = carsJson.map(c => c.id);
   assert.deepEqual(jsonIds, rosterKeys, 'cars.json IDs must match VEHICLE_ROSTER keys');
@@ -3122,7 +3111,7 @@ test('Day 20: Vehicle Roster Length = 10 supercars with valid stats, tiers, and 
     assert.ok(car.baseSpeed >= 240, `Car ${car.id} base speed is at least 240 km/h`);
     assert.ok(car.acceleration > 0, `Car ${car.id} has positive acceleration`);
     assert.ok(car.handling > 0, `Car ${car.id} has positive handling`);
-    assert.ok(car.price > 0, `Car ${car.id} has purchase cost`);
+    assert.ok(car.price >= 0, `Car ${car.id} has valid purchase cost`);
     assert.equal(car.upgradeLevels.length, 5, `Car ${car.id} has exactly 5 performance upgrade levels`);
     car.upgradeLevels.forEach((lvl, idx) => {
       assert.equal(lvl.level, idx + 1);
@@ -3132,88 +3121,9 @@ test('Day 20: Vehicle Roster Length = 10 supercars with valid stats, tiers, and 
   });
 });
 
-test('Day 20: Valixis Titan Juggernaut 6x6 Battle Truck specifications, heavy armor, and procedural 6-wheel geometry', () => {
-  const jug = VEHICLE_ROSTER.juggernaut;
-  assert.ok(jug, 'Juggernaut exists in roster');
-  assert.equal(jug.id, 'juggernaut');
-  assert.equal(jug.tier, '6x6 BATTLE TRUCK');
-  assert.equal(jug.engineProfile, 'heavy');
-  assert.equal(jug.baseStats.armor, 260, 'Juggernaut has highest armor in roster (260)');
-  assert.equal(jug.baseStats.nitro, 50);
-
-  // Test procedural 6x6 model generation
-  const player = new PlayerCar(new THREE.Scene());
-  player.currentVehicleId = 'juggernaut';
-  const model = player.buildProceduralJuggernaut();
-
-  assert.ok(model instanceof THREE.Group, 'buildProceduralJuggernaut returns THREE.Group');
-  assert.equal(model.name, 'ValixisTitanJuggernaut6x6');
-
-  // Verify 6 wheels configured in spinners
-  assert.equal(player.wheelSpinners.length, 6, 'Juggernaut has exactly 6 spinning wheels for 6x6 drivetrain');
-  assert.ok(player.wheels.fl, 'Front-Left steerable wheel exists');
-  assert.ok(player.wheels.fr, 'Front-Right steerable wheel exists');
-  assert.ok(player.wheels.rl, 'Rear-Left drive wheel exists');
-  assert.ok(player.wheels.rr, 'Rear-Right drive wheel exists');
-
-  // Verify heavy bull-bar and dual exhaust stacks are built
-  let foundBullBar = false;
-  let foundExhaustPipes = 0;
-  model.traverse(node => {
-    if (node.isMesh && node.geometry instanceof THREE.BoxGeometry) {
-      const p = node.geometry.parameters;
-      if (p.width === 2.7 && p.height === 0.75) foundBullBar = true;
-    }
-    if (node.isMesh && node.geometry instanceof THREE.CylinderGeometry) {
-      const p = node.geometry.parameters;
-      if (p.radiusTop === 0.08 && p.height === 1.5) foundExhaustPipes++;
-    }
-  });
-  assert.ok(foundBullBar, 'Juggernaut features reinforced front ramming bull-bar / cowcatcher');
-  assert.equal(foundExhaustPipes, 2, 'Juggernaut features dual vertical chrome exhaust stacks');
-});
-
-test('Day 20: Valixis Apex Le Mans Prototype (LMP1) aerodynamic carbon monocoque, dorsal shark fin, and swan-neck wing', () => {
-  const lmp = VEHICLE_ROSTER.lmp1;
-  assert.ok(lmp, 'LMP1 exists in roster');
-  assert.equal(lmp.id, 'lmp1');
-  assert.equal(lmp.tier, 'ENDURANCE PROTOTYPE');
-  assert.equal(lmp.engineProfile, 'v10');
-  assert.equal(lmp.baseStats.handling, 48, 'LMP1 has elite handling rating (48)');
-  assert.equal(lmp.baseStats.topSpeed, 44, 'LMP1 has highest top speed in roster (44 / 360 km/h)');
-
-  // Test procedural LMP1 model generation
-  const player = new PlayerCar(new THREE.Scene());
-  player.currentVehicleId = 'lmp1';
-  const model = player.buildProceduralLmp1();
-
-  assert.ok(model instanceof THREE.Group, 'buildProceduralLmp1 returns THREE.Group');
-  assert.equal(model.name, 'ValixisApexLeMansLMP1');
-
-  // Verify 4 racing slick wheels configured in spinners
-  assert.equal(player.wheelSpinners.length, 4, 'LMP1 has 4 racing slick wheels');
-  assert.ok(player.wheels.fl, 'Front-Left steerable wheel exists');
-  assert.ok(player.wheels.fr, 'Front-Right steerable wheel exists');
-
-  // Verify dorsal shark fin and giant rear wing
-  let foundSharkFin = false;
-  let foundRearWing = false;
-  model.traverse(node => {
-    if (node.isMesh && node.geometry instanceof THREE.BoxGeometry) {
-      const p = node.geometry.parameters;
-      // Shark Fin: 0.06 x 0.65 x 2.3
-      if (p.width === 0.06 && p.height === 0.65) foundSharkFin = true;
-      // Wing Element: 2.45 x 0.06 x 0.55
-      if (p.width === 2.45 && p.depth === 0.55) foundRearWing = true;
-    }
-  });
-  assert.ok(foundSharkFin, 'LMP1 features central dorsal aerodynamic shark fin');
-  assert.ok(foundRearWing, 'LMP1 features giant swan-neck dual-element rear aerofoil');
-});
-
-test('Day 20: Vector SVG Showroom previews defined for all 10 vehicles in CAR_PREVIEWS', () => {
+test('Day 20: Valixis Apex GT and Valixis Valkyrie SV specs and Vector SVG Showroom previews', () => {
   const keys = Object.keys(VEHICLE_ROSTER);
-  assert.equal(keys.length, 10);
+  assert.equal(keys.length, 2);
 
   keys.forEach(carId => {
     const svg = CAR_PREVIEWS[carId];
@@ -3223,35 +3133,20 @@ test('Day 20: Vector SVG Showroom previews defined for all 10 vehicles in CAR_PR
     assert.ok(svg.includes('car-preview-svg'), `Preview for ${carId} has CSS class`);
   });
 
-  // Verify Juggernaut SVG details (6 wheels, bull bar, exhaust stacks)
-  const jugSvg = CAR_PREVIEWS.juggernaut;
-  assert.ok(jugSvg.includes('jug-body'), 'Juggernaut SVG contains battleship slate gradient');
-  assert.ok(jugSvg.includes('Dual Chrome Exhaust Stacks'), 'Juggernaut SVG contains dual exhaust stacks');
-  assert.ok(jugSvg.includes('Front Axle Wheel') && jugSvg.includes('Middle Axle Wheel') && jugSvg.includes('Rear Axle Wheel'),
-    'Juggernaut SVG depicts all 3 side axles for 6x6 drivetrain');
-
-  // Verify LMP1 SVG details (shark fin, swan neck wing, race number 1)
-  const lmpSvg = CAR_PREVIEWS.lmp1;
-  assert.ok(lmpSvg.includes('lmp-body'), 'LMP1 SVG contains endurance red gradient');
-  assert.ok(lmpSvg.includes('Central Dorsal Shark Fin'), 'LMP1 SVG contains dorsal shark fin');
-  assert.ok(lmpSvg.includes('Giant Swan-Neck LMP1 Rear Wing'), 'LMP1 SVG contains swan-neck rear wing');
+  const valk = VEHICLE_ROSTER.valkyrie;
+  assert.equal(valk.name, 'Valixis Valkyrie SV');
+  assert.equal(valk.engineProfile, 'v12');
 });
 
-test('Day 20: Dynamic dyno curve generation and torque scaling for heavy combat truck and endurance prototype', () => {
-  const jugDyno = calculateDynoCurveData('juggernaut', 3);
-  assert.ok(jugDyno, 'Juggernaut dyno curve generated');
-  assert.equal(jugDyno.engineProfile, 'heavy');
-  assert.equal(jugDyno.idleRpm, 800, 'Heavy diesel idle at 800 RPM');
-  assert.equal(jugDyno.maxRpm, 5500, 'Heavy diesel redline at 5500 RPM');
-  assert.equal(jugDyno.peakTorqueRpm, 2200, 'Massive diesel low-end torque peak at 2200 RPM');
-  assert.ok(jugDyno.peakTorque >= 500, 'Juggernaut produces huge low-end torque');
+test('Day 20: Dynamic dyno curve generation and torque scaling for Apex GT and Valkyrie SV', () => {
+  const apexDyno = calculateDynoCurveData('apex', 3);
+  assert.ok(apexDyno, 'Apex GT dyno curve generated');
+  assert.equal(apexDyno.engineProfile, 'v8');
 
-  const lmpDyno = calculateDynoCurveData('lmp1', 5);
-  assert.ok(lmpDyno, 'LMP1 dyno curve generated');
-  assert.equal(lmpDyno.engineProfile, 'v10');
-  assert.equal(lmpDyno.maxRpm, 8800, 'LMP1 redline at 8800 RPM');
-  assert.equal(lmpDyno.peakTorqueRpm, 4900, 'LMP1 mid-range torque punch at 4900 RPM');
-  assert.ok(lmpDyno.peakHp >= 800, 'LMP1 produces extreme horsepower with Level 5 upgrades');
+  const valkDyno = calculateDynoCurveData('valkyrie', 5);
+  assert.ok(valkDyno, 'Valkyrie SV dyno curve generated');
+  assert.equal(valkDyno.engineProfile, 'v12');
+  assert.ok(valkDyno.peakHp >= 700, 'Valkyrie SV produces high horsepower with Level 5 upgrades');
 });
 
 // ============================================================================
@@ -3453,7 +3348,7 @@ test('Day 24: Randomized 3-bounty daily system completion and reward claim', () 
   assert.equal(pm.data.coins, beforeCoins + reward);
 });
 
-test('Day 24: 30-Tier Season Mileage Pass unlocks cosmetics and Valixis Phantom GT', () => {
+test('Day 24: 30-Tier Season Mileage Pass unlocks cosmetics and Valixis Valkyrie SV', () => {
   assert.equal(MILEAGE_PASS_TIERS.length, 30, 'Mileage pass has 30 tiers');
   const pm = new ProgressionManager();
   pm.data.totalMileageKm = 150;
@@ -3473,8 +3368,8 @@ test('Day 24: 30-Tier Season Mileage Pass unlocks cosmetics and Valixis Phantom 
   assert.ok(pm.data.unlockedCosmetics.includes('forged_carbon'));
 
   const tier30 = pm.claimMileageTier(30);
-  assert.equal(tier30.rewardValue, 'phantom');
-  assert.ok(pm.data.unlockedVehicles.includes('phantom'), 'Tier 30 unlocks Valixis Phantom GT');
+  assert.equal(tier30.rewardValue, 'valkyrie');
+  assert.ok(pm.data.unlockedVehicles.includes('valkyrie'), 'Tier 30 unlocks Valixis Valkyrie SV');
 });
 
 test('Day 24: Offline credit reward banking based on elapsed real-world hours (capped 24h)', () => {

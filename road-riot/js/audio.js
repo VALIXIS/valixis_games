@@ -2245,9 +2245,10 @@ class RoadAudioEngine {
 
   // --- PROCEDURAL 80s CYBERPUNK SYNTHWAVE MUSIC SEQUENCER ---
   startMusic() {
-    if (this.musicPlaying) return;
-    this.musicPlaying = true;
+    if (!this.ctx) this.init();
     this.resume();
+    if (this.musicPlaying && this.musicTimer) return;
+    this.musicPlaying = true;
     this.musicStep = 0;
     this.scheduleNextBeat();
   }

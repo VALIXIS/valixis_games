@@ -229,71 +229,6 @@ export const VEHICLE_ROSTER = {
     unlocked: true,
     engineProfile: 'v8'
   },
-  venom: {
-    id: 'venom',
-    name: 'Venom Drift-R',
-    tier: 'DRIFT SPEC',
-    desc: 'Lightweight carbon chassis engineered for high-angle corner slides and slipstream slingshots.',
-    modelAsset: './assets/venom.glb',
-    baseStats: { topSpeed: 31, accel: 35, handling: 38, nitro: 55, armor: 85 },
-    paint: 0x9d4edd, // Cyber Purple
-    glow: 0xff2a85,
-    cost: 800,
-    unlocked: false,
-    engineProfile: 'v10'
-  },
-  phantom: {
-    id: 'phantom',
-    name: 'Phantom GT V8',
-    tier: 'SUPER SEDAN',
-    desc: 'Twin-turbo executive sport sedan with brutal straight-line acceleration and rapid nitrous recharge.',
-    modelAsset: './assets/phantom.glb',
-    baseStats: { topSpeed: 33, accel: 38, handling: 31, nitro: 60, armor: 110 },
-    paint: 0xffb800, // Electric Gold
-    glow: 0xff8800,
-    cost: 1500,
-    unlocked: false,
-    engineProfile: 'v8'
-  },
-  interceptor: {
-    id: 'interceptor',
-    name: 'Highway Interceptor',
-    tier: 'PURSUIT SPEC',
-    desc: 'Reinforced high-output police cruiser with front tactical push-bar and active siren strobes.',
-    modelAsset: './assets/interceptor.glb',
-    baseStats: { topSpeed: 34, accel: 36, handling: 33, nitro: 65, armor: 160 },
-    paint: 0x0c121e, // Stealth Midnight
-    glow: 0x00d9ff,
-    cost: 2400,
-    unlocked: false,
-    engineProfile: 'v8'
-  },
-  titan: {
-    id: 'titan',
-    name: 'Titan Juggernaut',
-    tier: 'HEAVY ARMOR',
-    desc: 'Heavy-duty armored tactical SUV. Crushes oncoming traffic and shrugs off massive collisions.',
-    modelAsset: './assets/titan.glb',
-    baseStats: { topSpeed: 27, accel: 28, handling: 26, nitro: 45, armor: 220 },
-    paint: 0x1e2d3d, // Battleship Slate
-    glow: 0x00ff88,
-    cost: 3500,
-    unlocked: false,
-    engineProfile: 'turbo_i4'
-  },
-  hyperion: {
-    id: 'hyperion',
-    name: 'Valixis Hyperion GTR',
-    tier: 'CYBER HYPERCAR',
-    desc: 'The apex prototype. Advanced ground-effect downforce and twin-electric hyperdrive breaking 340+ KM/H.',
-    modelAsset: './assets/player-hyperion.glb',
-    baseStats: { topSpeed: 40, accel: 46, handling: 42, nitro: 75, armor: 140 },
-    paint: 0x00f0ff, // Luminous Cyan
-    glow: 0x00ffff,
-    cost: 5000,
-    unlocked: false,
-    engineProfile: 'electric'
-  },
   valkyrie: {
     id: 'valkyrie',
     name: 'Valixis Valkyrie SV',
@@ -306,45 +241,6 @@ export const VEHICLE_ROSTER = {
     cost: 4200,
     unlocked: false,
     engineProfile: 'v12'
-  },
-  spectre: {
-    id: 'spectre',
-    name: 'Valixis Spectre EV',
-    tier: 'ELECTRIC HYPER GT',
-    desc: 'Quad-motor electric prototype with instantaneous torque vectoring, carbon aeroblades, and silent supersonic launch.',
-    modelAsset: './assets/sports.glb',
-    baseStats: { topSpeed: 42, accel: 48, handling: 45, nitro: 85, armor: 140 },
-    paint: 0x00ffaa, // Cyber Emerald
-    glow: 0x00f0ff,
-    cost: 6500,
-    unlocked: false,
-    engineProfile: 'electric'
-  },
-  juggernaut: {
-    id: 'juggernaut',
-    name: 'Valixis Titan Juggernaut 6x6',
-    tier: '6x6 BATTLE TRUCK',
-    desc: 'Heavy armored 6x6 combat battle truck with dual rear drive axles, reinforced ramming push-bumper, and impenetrable reinforced plating.',
-    modelAsset: './assets/titan.glb',
-    baseStats: { topSpeed: 29, accel: 30, handling: 27, nitro: 50, armor: 260 },
-    paint: 0x2c3e50, // Battleship Slate Gunmetal
-    glow: 0xffa500,  // Amber Hazard Glow
-    cost: 5500,
-    unlocked: false,
-    engineProfile: 'heavy'
-  },
-  lmp1: {
-    id: 'lmp1',
-    name: 'Valixis Apex Le Mans Prototype (LMP1)',
-    tier: 'ENDURANCE PROTOTYPE',
-    desc: 'Ultra-lightweight aerodynamic carbon prototype with central shark fin, active ground-effect tunnels, and maximum cornering grip.',
-    modelAsset: './assets/player-apex.glb',
-    baseStats: { topSpeed: 44, accel: 50, handling: 48, nitro: 90, armor: 110 },
-    paint: 0xe74c3c, // Apex Endurance Red
-    glow: 0x00f0ff,  // Laser Cyan
-    cost: 7500,
-    unlocked: false,
-    engineProfile: 'v10'
   }
 };
 

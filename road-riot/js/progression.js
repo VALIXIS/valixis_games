@@ -117,8 +117,8 @@ export const MILEAGE_PASS_TIERS = Array.from({ length: 30 }, (_, idx) => {
     rewardLabel = 'Exclusive Paint: Cyber Iridescent';
   } else if (tier === 30) {
     rewardType = 'vehicle';
-    rewardValue = 'phantom';
-    rewardLabel = 'Legendary Supercar: Valixis Phantom GT';
+    rewardValue = 'valkyrie';
+    rewardLabel = 'Legendary Supercar: Valixis Valkyrie SV';
   }
 
   return { tier, requiredKm, rewardType, rewardValue, rewardLabel };
@@ -288,15 +288,7 @@ export class ProgressionManager {
       unlockedVehicles: ['apex'],
       upgrades: {
         apex: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        venom: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        phantom: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        interceptor: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        titan: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        hyperion: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        valkyrie: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        spectre: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        juggernaut: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 },
-        lmp1: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 }
+        valkyrie: { topSpeed: 0, accel: 0, handling: 0, braking: 0, nitro: 0, armor: 0 }
       },
       settings: {
         masterVolume: 0.85,
@@ -367,6 +359,10 @@ export class ProgressionManager {
           coins: parsed.coins !== undefined ? parsed.coins : def.coins,
           settings: { ...def.settings, ...(parsed.settings || {}) },
           upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+          selectedVehicle: (parsed.selectedVehicle === 'valkyrie' ? 'valkyrie' : 'apex'),
+          unlockedVehicles: Array.isArray(parsed.unlockedVehicles)
+            ? parsed.unlockedVehicles.filter(v => v === 'apex' || v === 'valkyrie')
+            : ['apex'],
           liveries: { ...(parsed.liveries || {}) },
           claimedMileageTiers: Array.isArray(parsed.claimedMileageTiers) ? parsed.claimedMileageTiers : [],
           unlockedCosmetics: Array.isArray(parsed.unlockedCosmetics) ? parsed.unlockedCosmetics : [],

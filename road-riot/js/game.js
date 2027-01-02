@@ -1652,12 +1652,12 @@ class RoadRiotGame {
   }
 
   _getPreviewPath(carId) {
-    const alias = { valkyrie: 'hyperion', juggernaut: 'titan', lmp1: 'apex' };
+    const alias = { valkyrie: 'hyperion' };
     return `./assets/previews/${alias[carId] || carId}.png`;
   }
 
   ensureVehicleAssetLoaded(carId) {
-    if (!carId || carId === 'juggernaut' || carId === 'lmp1') return;
+    if (!carId) return;
     if (this.assetPrototypes[carId]) return;
     const car = VEHICLE_ROSTER[carId];
     if (!car || !car.modelAsset) return;
@@ -2063,10 +2063,10 @@ class RoadRiotGame {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) pauseOnBackground();
     });
-    // iOS Safari / mobile WebAudio unlock on first user gesture
-    document.addEventListener('pointerdown', () => {
-      audio.resume();
-    }, { once: true, passive: true });
+    // WebAudio unlock on user gesture (never stay suspended across menus/runs)
+    const unlockAudio = () => { audio.resume(); };
+    document.addEventListener('pointerdown', unlockAudio, { passive: true });
+    document.addEventListener('keydown', unlockAudio, { passive: true });
 
     // Gamepad API Connection Listeners
     window.addEventListener('gamepadconnected', e => {
@@ -3502,11 +3502,19 @@ class RoadRiotGame {
   }
 
   openSettings() {
+    this._reopenPauseAfterSettings = Boolean(this.ui.pauseModal && !this.ui.pauseModal.classList.contains('hidden'));
+    if (this._reopenPauseAfterSettings) {
+      this.ui.pauseModal.classList.add('hidden');
+    }
     this.ui.settingsModal.classList.remove('hidden');
   }
 
   closeSettings() {
     this.ui.settingsModal.classList.add('hidden');
+    if (this._reopenPauseAfterSettings && this.state === 'PAUSED') {
+      this.ui.pauseModal?.classList.remove('hidden');
+    }
+    this._reopenPauseAfterSettings = false;
   }
 
   toast(text, theme = 'cyan') {

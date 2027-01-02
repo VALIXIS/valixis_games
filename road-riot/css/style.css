@@ -911,6 +911,9 @@ html, body {
   visibility: hidden;
   pointer-events: none;
 }
+#settings-modal {
+  z-index: 220 !important;
+}
 
 /* ========================================================= */
 /* 3D SPATIAL MAIN MENU & VEHICLE SHOWCASE HUD               */
