@@ -124,7 +124,7 @@ p{line-height:1.65}
 .card:hover:not(:disabled){border-color:#d4af37;transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.5),0 0 16px rgba(212,175,55,.18)}
 .card small{font-size:9px;letter-spacing:1.8px;color:#b8aa79;font-family:'Cinzel',serif}
 .card p{font-size:13px;color:#bdc2ac}
-.upgrade span{font-size:10px;color:#b39b68;display:block;border-top:1px solid #4b533d;padding-top:14px}
+.upgrade > span{font-size:10px;color:#b39b68;display:block;border-top:1px solid #4b533d;padding-top:14px}
 .hero-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0 14px}
 .hero-card{padding:10px 12px;border-radius:4px}
 .model-crest{height:50px;display:grid;place-items:center;position:relative;margin-bottom:4px}

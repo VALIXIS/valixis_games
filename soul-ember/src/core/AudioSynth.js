@@ -2,7 +2,28 @@
 class SoulAudio{
  constructor(){this.ctx=null;this.masterGain=null;this.musicGain=null;this.sfxGain=null;this.ambienceGain=null;this.scene='menu';this.step=0;this.timer=null;this.drone=null;this.mix={master:.75,music:.55,sfx:.8,ambience:.5};this.last={};this.activeVoices=0;this.maxVoices=14;this.biome=0;this.ambienceTimer=null;this._unlockBound=false;this.bindTouchUnlock();}
  bindTouchUnlock(){if(this._unlockBound||typeof document==='undefined')return;this._unlockBound=true;const unlock=()=>{if(this.ctx&&this.ctx.state==='suspended'){this.ctx.resume().catch(()=>{});try{const b=this.ctx.createBuffer(1,1,22050),s=this.ctx.createBufferSource();s.buffer=b;s.connect(this.ctx.destination);s.start(0);}catch(_){}}};for(const ev of['touchstart','pointerdown','keydown'])document.addEventListener(ev,unlock,{passive:true});}
- init(){if(this.ctx)return;try{const C=window.AudioContext||window.webkitAudioContext;this.ctx=new C();const compressor=this.ctx.createDynamicsCompressor();compressor.threshold.value=-14;compressor.ratio.value=8;compressor.knee.value=6;compressor.attack.value=0.002;compressor.release.value=0.12;compressor.connect(this.ctx.destination);this.masterGain=this.ctx.createGain();this.masterGain.connect(compressor);this.musicGain=this.ctx.createGain();this.sfxGain=this.ctx.createGain();this.ambienceGain=this.ctx.createGain();for(const bus of [this.musicGain,this.sfxGain,this.ambienceGain])bus.connect(this.masterGain);this.setMix(this.mix);this.startDrone();}catch(error){console.warn('Web Audio unavailable:',error);}}
+ init(){if(this.ctx)return;try{const C=window.AudioContext||window.webkitAudioContext;this.ctx=new C();const compressor=this.ctx.createDynamicsCompressor();compressor.threshold.value=-14;compressor.ratio.value=8;compressor.knee.value=6;compressor.attack.value=0.002;compressor.release.value=0.12;compressor.connect(this.ctx.destination);this.masterGain=this.ctx.createGain();this.masterGain.connect(compressor);this.musicGain=this.ctx.createGain();this.sfxGain=this.ctx.createGain();this.ambienceGain=this.ctx.createGain();for(const bus of [this.musicGain,this.sfxGain,this.ambienceGain])bus.connect(this.masterGain);this.initCathedralReverb();this.setMix(this.mix);this.startDrone();}catch(error){console.warn('Web Audio unavailable:',error);}}
+ initCathedralReverb(){
+  if(!this.ctx||!this.musicGain||this.reverbIn)return;
+  try{
+   const inNode=this.ctx.createGain(),d1=this.ctx.createDelay(1.0),d2=this.ctx.createDelay(1.0),fb1=this.ctx.createGain(),fb2=this.ctx.createGain(),lp=this.ctx.createBiquadFilter(),wet=this.ctx.createGain();
+   d1.delayTime.value=0.29;d2.delayTime.value=0.43;fb1.gain.value=0.42;fb2.gain.value=0.38;lp.type='lowpass';lp.frequency.value=1600;wet.gain.value=0.38;
+   inNode.connect(lp);lp.connect(d1);lp.connect(d2);d1.connect(fb1);fb1.connect(d2);d2.connect(fb2);fb2.connect(d1);d1.connect(wet);d2.connect(wet);wet.connect(this.musicGain);
+   this.reverbIn=inNode;
+  }catch(_){this.reverbIn=null;}
+ }
+ padChord(freqs,duration=2.4,gain=0.055){
+  if(!this.ctx||!this.musicGain)return;
+  const now=this.ctx.currentTime,bus=this.reverbIn||this.musicGain;
+  const lp=this.ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.setValueAtTime(520,now);lp.frequency.linearRampToValueAtTime(980,now+duration*0.45);lp.frequency.linearRampToValueAtTime(420,now+duration);
+  const env=this.ctx.createGain();env.gain.setValueAtTime(0.0005,now);env.gain.linearRampToValueAtTime(gain,now+Math.min(0.45,duration*0.25));env.gain.exponentialRampToValueAtTime(0.0008,now+duration);
+  lp.connect(env);env.connect(bus);env.connect(this.musicGain);
+  for(const f of freqs){
+   for(const detune of [-7,7]){
+    const o=this.ctx.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=detune;o.connect(lp);o.start(now);o.stop(now+duration+0.05);
+   }
+  }
+ }
  resume(){if(this.ctx?.state==='suspended')this.ctx.resume();}
  setMix(mix={}){this.mix={...this.mix,...mix};if(!this.ctx)return;const now=this.ctx.currentTime;for(const [gain,key] of [[this.masterGain,'master'],[this.musicGain,'music'],[this.sfxGain,'sfx'],[this.ambienceGain,'ambience']])gain.gain.setTargetAtTime(this.mix[key],now,.04);}
  setMuted(muted){this.setMix({master:muted?0:(this.mix.master||.75)});}
@@ -281,27 +302,68 @@ class SoulAudio{
  startMusic(){
   if(this.timer||!this.ctx)return;
   const worldScales=[
-   [1,1.2,1.5,1.8,2,1.5,1.2,1.8],
-   [1,1.18,1.33,1.5,1.78,1.5,1.33,1.18],
-   [1,1.12,1.26,1.5,1.68,1.5,1.26,1.12],
-   [1,1.06,1.41,1.5,1.89,1.41,1.06,1.5],
-   [1,1.06,1.33,1.5,1.59,1.33,1.06,1.5],
-   [1,1.2,1.33,1.5,1.8,2,1.8,1.5],
-   [1,1.12,1.41,1.5,1.68,1.41,1.12,1.5],
-   [1,1.25,1.5,1.88,2,1.88,1.5,1.25]
+   [1,1.189,1.335,1.498,1.782,2,1.498,1.189],
+   [1,1.122,1.189,1.498,1.587,1.498,1.189,1.122],
+   [1,1.059,1.189,1.498,1.587,1.498,1.335,1.189],
+   [1,1.059,1.414,1.498,1.888,1.414,1.059,1.498],
+   [1,1.059,1.26,1.498,1.587,1.26,1.059,1.498],
+   [1,1.189,1.335,1.498,1.782,2,1.782,1.498],
+   [1,1.122,1.414,1.498,1.682,1.414,1.122,1.498],
+   [1,1.26,1.498,1.888,2,1.888,1.498,1.26]
   ];
   const tick=()=>{
    if(!this.ctx){this.timer=null;return;}
    const scene=this.scene,b=(this.biome||0)%8;
-   const bpm=scene==='boss'?144:scene==='danger'?132:scene==='menu'?78:106;
-   const step=this.step++%16;
-   const roots=scene==='boss'?[41.2,46.25,49,55]:scene==='menu'?[55,65.4,61.7,49]:[41.2,49,55,46.25];
-   const root=roots[Math.floor(step/4)%4]*(1+b*.02);
-   if(step%4===0)this.tone(root,.38,{type:'sine',gain:.15,bus:this.musicGain,slide:.98});
-   if((scene==='danger'||scene==='boss')&&step%4===0)this.tone(95,.09,{type:'sine',gain:.16,bus:this.musicGain,slide:.35});
-   if(scene==='boss'&&step%4===2)this.noise(.06,{gain:.07,frequency:260,bus:this.musicGain});
-   if(step%2===0){const scale=worldScales[b]||worldScales[0];this.tone(root*4*scale[step/2],.12,{type:'triangle',gain:scene==='menu'?.045:.075,bus:this.musicGain,slide:.99});}
-   this.timer=setTimeout(tick,(60/bpm)*250);
+   const bpm=scene==='boss'?142:scene==='danger'?126:scene==='menu'?74:108;
+   const beatMs=(60/bpm)*250;
+   const step=this.step++%32;
+   const bar=Math.floor(step/8)%4;
+   const roots=scene==='boss'?[55,58.27,49,51.91]:scene==='menu'?[55,65.41,61.74,49]:[55,49,43.65,51.91];
+   const root=roots[bar]*(1+(b%4)*0.015);
+   const scale=worldScales[b]||worldScales[0];
+   const mBus=this.reverbIn||this.musicGain;
+
+   // Lush cathedral organ/choir chord pad on every new bar
+   if(step%8===0){
+    const chordDur=(beatMs*8)/1000;
+    const third=scene==='boss'?1.059:1.189;
+    this.padChord([root*2,root*2*third,root*2*1.498,root*4],chordDur*1.08,scene==='menu'?0.036:scene==='boss'?0.048:0.034);
+    // Warm cathedral bell shimmer on bar downbeat
+    this.tone(root*8,chordDur*0.7,{type:'sine',gain:scene==='menu'?0.032:0.04,bus:mBus,slide:0.996,pan:bar%2?-0.35:0.35});
+   }
+
+   // Sub-bass pulse & war drums
+   if(step%4===0){
+    this.tone(root,0.46,{type:'sine',gain:scene==='boss'?0.19:0.13,bus:this.musicGain,slide:0.94});
+    if(scene!=='menu')this.tone(108,0.12,{type:'sine',gain:scene==='boss'?0.22:0.13,bus:this.musicGain,slide:0.32});
+   }
+   if(scene==='boss'&&(step%4===2||step%8===7)){
+    this.tone(86,0.09,{type:'sine',gain:0.14,bus:this.musicGain,slide:0.38});
+    this.noise(0.06,{gain:0.075,frequency:290,bus:this.musicGain});
+   }else if(scene==='danger'&&step%8===4){
+    this.noise(0.07,{gain:0.06,frequency:420,bus:this.musicGain});
+   }else if(scene==='exploration'&&step%8===6){
+    this.noise(0.04,{gain:0.03,frequency:1200,bus:this.musicGain});
+   }
+
+   // Evolving stereo harp / lute arpeggio through cathedral reverb
+   if(step%2===0){
+    const idx=(step/2)%scale.length;
+    const freq=root*4*scale[idx];
+    const pan=Math.sin(step*0.7)*0.45;
+    this.tone(freq,scene==='menu'?0.52:0.28,{type:'triangle',gain:scene==='menu'?0.042:0.068,bus:mBus,slide:0.995,pan});
+    if(scene==='boss'&&(step%4===2)){
+     this.tone(freq*2,0.16,{type:'sine',gain:0.036,bus:mBus,slide:0.99,pan:-pan});
+    }
+   }
+
+   // Haunting high lead phrase on bars 1 & 3
+   if((bar===1||bar===3)&&(step%8===3||step%8===6)){
+    const leadNote=root*4*scale[(bar+step)%scale.length]*1.5;
+    this.tone(leadNote,0.62,{type:'sine',gain:scene==='menu'?0.03:0.045,bus:mBus,slide:0.992,pan:bar===1?0.3:-0.3});
+   }
+
+   this.timer=setTimeout(tick,beatMs);
   };
   tick();
  }

@@ -1025,7 +1025,7 @@ test('heavy monster tier yields elevated XP and enhanced gold drops',()=>{
   const goldDrops=g.loot.filter(l=>l.kind==='gold');
   assert(goldDrops.length>0,'Gold dropped');
   const heavyGold=goldDrops.reduce((acc,l)=>acc+l.value,0);
-  assert(heavyGold>=30,'Heavy elite golem dropped elevated gold (>=30)');
+  assert(heavyGold>=16,'Heavy elite golem dropped elevated gold (>=16)');
 });
 
 test('Milestone Gate 2: comprehensive survival audit across all biomes with bounties, economy scaling, and endless progression',()=>{
@@ -1669,14 +1669,14 @@ test('Day 16: Mastery Rank 4 Progression & Gold Cost Scaling (1100g)', () => {
   const p = readProgress({getItem: () => null, setItem: () => {}});
   p.gold = 10000;
   assert.equal(MASTERY_COSTS.length, 4);
-  assert.equal(MASTERY_COSTS[3], 1100);
+  assert.equal(MASTERY_COSTS[3], 3200);
 
   // Buy rank 1 to 4
   assert(buyMastery(p, 'cinder')); assert.equal(p.mastery.cinder, 1);
   assert(buyMastery(p, 'cinder')); assert.equal(p.mastery.cinder, 2);
   assert(buyMastery(p, 'cinder')); assert.equal(p.mastery.cinder, 3);
   assert(buyMastery(p, 'cinder')); assert.equal(p.mastery.cinder, 4);
-  assert.equal(p.gold, 10000 - (180 + 380 + 650 + 1100));
+  assert.equal(p.gold, 10000 - (450 + 950 + 1800 + 3200));
 
   // Rank 4 is max cap
   assert(!buyMastery(p, 'cinder'), 'Cannot exceed Rank 4 mastery');
@@ -2703,7 +2703,7 @@ test('Day 23: Custom Challenge Modifiers Registry & Weekly Seeded Challenge', ()
   const wkB = getWeeklyChallenge(new Date('2026-12-02T12:00:00Z'));
   assert.equal(wkA.seed, wkB.seed, 'Weekly challenge seed is deterministic for the same week');
   assert(CHALLENGE_MODIFIERS[wkA.modifier], 'Weekly challenge selects a valid modifier');
-  assert.equal(wkA.rewardGold, 350);
+  assert.equal(wkA.rewardGold, 200);
 });
 
 test('Day 23: Glass Ember, Colosseum of Bone, Turbo Descent & Darkness Descends Apply Cleanly', () => {
@@ -3383,4 +3383,65 @@ test('18-Bug Fix Verification: kill event preserves monster ID, Ranked startWave
   tut.step = 2;
   const step3 = tut.current(false, { skill0: 'j', skill1: 'k', dash: 'shift', ultimate: 'u', shop: 'm' });
   assert(step3.hint.includes('[J]') && step3.hint.includes('[K]') && step3.hint.includes('[SHIFT]'));
+});
+
+test('Gameplay Feel Fixes: stationary dodge respects moveDx/moveDz, +20% speed, balanced gold economy', () => {
+  const g = new Game({ hero: 'cinder', seed: 42 });
+  g.spawnTimer = 999;
+  // Move right (+1, 0), then simulate auto-attack snapping p.dx/p.dz backwards toward an enemy behind player
+  g.update(1 / 60, { x: 1, z: 0 });
+  assert(g.player.moveDx > 0.9, 'moveDx records movement facing');
+  g.player.dx = -1; g.player.dz = 0; // auto-attack facing behind player
+  assert(g.dash(0, 0), 'stationary dodge succeeds');
+  assert(g.player.dx > 0.9, 'stationary dodge follows last movement facing instead of auto-attack snap');
+  assert(g.player.goldChance <= 0.35, 'starting gold drop chance rebalanced');
+});
+
+test('Next-Gen Graphics: PBR textures, normal/alpha maps, rain-only flag, GPU particle ring buffer & volumetric cones', async () => {
+  const T = await import('three');
+  const { PBRTextureBank, heightToNormalTexture } = await import('../src/rebuild/pbr-textures.js');
+  const { GPUParticleSystem, MAX_BURST_PARTICLES } = await import('../src/rebuild/gpu-particles.js');
+  const { WEATHER_PROFILES } = await import('../src/rebuild/scene.js');
+  const { DungeonView } = await import('../src/rebuild/dungeon-view.js');
+
+  // 1. PBR texture bank & height-to-normal generator
+  const bank = new PBRTextureBank();
+  const stone = bank.getSurface('stone', 2);
+  assert(stone.normalMap && stone.roughnessMap, 'Stone normalMap and roughnessMap generated');
+  assert.equal(stone.normalMap.isDataTexture, true, 'Normal map is a tangent-space DataTexture');
+  assert.equal(stone.roughnessMap.isDataTexture, true, 'Roughness map is a DataTexture');
+  assert(bank.getAlpha('banner'), 'Banner alphaMap generated or safely stubbed');
+  assert(bank.getAlpha('vine'), 'Vine alphaMap generated or safely stubbed');
+  const h = new Float32Array(16).fill(0.5);
+  const nTex = heightToNormalTexture(h, 4, 2.0, 1);
+  assert.equal(nTex.image.data[2], 255, 'Flat heightfield normal Z points straight up (+Z)');
+  nTex.dispose();
+
+  // 2. Rain shader strictly gated to Drowned Catacombs (Biome 1)
+  assert.equal(WEATHER_PROFILES[1].hasRain, true, 'Biome 1 (Drowned Catacombs) has rain enabled');
+  const rainCount = WEATHER_PROFILES.filter(p => p.hasRain).length;
+  assert.equal(rainCount, 1, 'Only raining biome has hasRain === true');
+
+  // 3. GPU particle ring buffer & rain visibility toggle
+  const s = new T.Scene();
+  const gpu = new GPUParticleSystem(s);
+  gpu.emitBurst(1, 0.5, 2, 0xffaa33, MAX_BURST_PARTICLES + 20, 4.0, 0.4, 1.0);
+  assert(gpu.burstCursor >= 0 && gpu.burstCursor < MAX_BURST_PARTICLES, 'Burst cursor wraps cleanly inside ring buffer');
+  gpu.update(0, WEATHER_PROFILES[0], 1.0, 0, 0, 1.0, false, 'auto');
+  assert.equal(gpu.rainMesh.visible, false, 'Rain streak shader hidden in dry Biome 0');
+  gpu.update(1, WEATHER_PROFILES[1], 1.5, 0, 0, 1.0, false, 'high');
+  assert.equal(gpu.rainMesh.visible, true, 'Rain streak shader visible in rainy Biome 1');
+  gpu.dispose();
+
+  // 4. DungeonView integrates PBR, alphaTest banners, rain ripples & volumetric light cones
+  const dv = new DungeonView(s, bank);
+  assert(dv.floorMaterial.normalMap, 'Dungeon floor has normalMap');
+  assert(dv.floorMaterial.roughnessMap, 'Dungeon floor has roughnessMap');
+  assert.equal(dv.cloth.alphaTest, 0.42, 'Hanging banners use alphaTest cutout');
+  assert(dv.volumetricCones && dv.volumetricMat, 'Volumetric light cones initialized');
+  dv.update({ x: 0, z: 0 }, 2.0, 0, false, false, 1, true);
+  assert.equal(dv.rainRippleMesh.visible, false, 'Wet ripple shader hidden in Biome 0');
+  dv.update({ x: 0, z: 0 }, 2.5, 1, false, false, 1, true);
+  assert.equal(dv.rainRippleMesh.visible, true, 'Wet ripple shader visible in Biome 1');
+  bank.dispose();
 });

@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
 import {ROOMS,WALLS,FLOORS,PILLARS,TORCHES} from './dungeon.js';
+import {PBRTextureBank} from './pbr-textures.js';
 
 function stoneTexture(biome=0){
  if(typeof document==='undefined')return new T.Texture();
@@ -31,12 +33,18 @@ function stoneTexture(biome=0){
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.repeat.set(2,2);tex.anisotropy=1;return tex;
 }
 export class DungeonView{
- constructor(scene){
+ constructor(scene,pbr=null){
   this.root=new T.Group();scene.add(this.root);this.rooms=[];this.arches=[];this._floorTextures=new Map();this._lastFloorBiome=0;this.texture=stoneTexture(0);this._floorTextures.set(0,this.texture);
-  this.stone=[0x565c58,0x62665f,0x484e4c,0x727368,0x353d3c].map(color=>new T.MeshStandardMaterial({color,roughness:.98}));
-  this.iron=new T.MeshStandardMaterial({color:0x242c2e,roughness:.64,metalness:.65});this.brass=new T.MeshStandardMaterial({color:0x8b7147,roughness:.65,metalness:.45});
-  this.cloth=new T.MeshStandardMaterial({color:0x62302d,roughness:1,side:T.DoubleSide});
-  this.floorMaterial=new T.MeshStandardMaterial({color:0xaaa596,map:this.texture,roughness:1});
+  this.pbr=pbr||new PBRTextureBank();
+  const stoneSurf=this.pbr.getSurface('stone',2);
+  const metalSurf=this.pbr.getSurface('metal',2);
+  const clothSurf=this.pbr.getSurface('cloth',2);
+  const bannerAlpha=this.pbr.getAlpha('banner');
+  this.stone=[0x565c58,0x62665f,0x484e4c,0x727368,0x353d3c].map(color=>new T.MeshStandardMaterial({color,roughness:.92,normalMap:stoneSurf.normalMap,normalScale:new T.Vector2(.65,.65),roughnessMap:stoneSurf.roughnessMap,envMapIntensity:.45}));
+  this.iron=new T.MeshStandardMaterial({color:0x242c2e,roughness:.54,metalness:.72,normalMap:metalSurf.normalMap,normalScale:new T.Vector2(.45,.45),roughnessMap:metalSurf.roughnessMap,envMapIntensity:1.1});
+  this.brass=new T.MeshStandardMaterial({color:0x8b7147,roughness:.42,metalness:.78,normalMap:metalSurf.normalMap,normalScale:new T.Vector2(.35,.35),roughnessMap:metalSurf.roughnessMap,envMapIntensity:1.25});
+  this.cloth=new T.MeshStandardMaterial({color:0x62302d,roughness:.96,normalMap:clothSurf.normalMap,normalScale:new T.Vector2(.4,.4),alphaMap:bannerAlpha,alphaTest:.42,side:T.DoubleSide,envMapIntensity:.3});
+  this.floorMaterial=new T.MeshStandardMaterial({color:0xaaa596,map:this.texture,normalMap:stoneSurf.normalMap,normalScale:new T.Vector2(1.05,1.05),roughnessMap:stoneSurf.roughnessMap,roughness:.92,envMapIntensity:.7});
   const box=new T.BoxGeometry(1,1,1),mat=new T.Matrix4(),obj=new T.Object3D();
   ROOMS.forEach((room,index)=>{
    const group=new T.Group();this.root.add(group);this.rooms.push({group,room});const buckets=new Map();
@@ -70,7 +78,7 @@ export class DungeonView{
   // Center Cathedral: Grand Guardian Dais and Boss Arena Braziers
   this.bossArena=new T.Group();this.root.add(this.bossArena);
   const dais=new T.Mesh(new T.CylinderGeometry(5.2,5.6,.26,16),this.stone[1]);dais.position.set(0,.05,0);dais.receiveShadow=true;this.bossArena.add(dais);
-  this.altarRuneMat=new T.MeshStandardMaterial({color:0xff6622,emissive:0xff4411,emissiveIntensity:0.35,roughness:.3,metalness:.7});
+  this.altarRuneMat=new T.MeshStandardMaterial({color:0xff6622,emissive:0xff4411,emissiveIntensity:1.8,roughness:.25,metalness:.7,toneMapped:false});
   const ring=new T.Mesh(new T.TorusGeometry(3.6,.07,8,32),this.altarRuneMat);ring.rotation.x=Math.PI/2;ring.position.y=.19;this.bossArena.add(ring);this.altarRing=ring;
   const sigil=new T.Mesh(new T.CircleGeometry(2.1,8),this.altarRuneMat);sigil.rotation.x=-Math.PI/2;sigil.position.y=.195;this.bossArena.add(sigil);this.altarSigil=sigil;
   this.braziers=[];
@@ -92,9 +100,81 @@ export class DungeonView{
    this.flameVents.push({group:vGroup,flame:ventFlame,mat:ventMat,x:vx,z:vz});
   }
   // Drowned Warden Flooded Shallow Water & Whirlpool Currents (Biome 1)
-  this.wardenWaterMat=new T.MeshStandardMaterial({color:0x2e6b75,roughness:.18,metalness:.45,transparent:true,opacity:.28,depthWrite:false});
+  this.wardenWaterMat=new T.MeshStandardMaterial({color:0x2e6b75,roughness:.14,metalness:.55,transparent:true,opacity:.32,depthWrite:false,envMapIntensity:1.35});
   this.wardenWater=new T.Mesh(new T.CircleGeometry(15.5,48),this.wardenWaterMat);
   this.wardenWater.rotation.x=-Math.PI/2;this.wardenWater.position.set(0,.026,0);this.bossArena.add(this.wardenWater);
+  // Dedicated Rain-Ripple Wet Floor Shader (STRICTLY visible only in Biome 1: Drowned Catacombs)
+  this.rainRippleMat=new T.ShaderMaterial({
+   uniforms:{
+    uTime:{value:0},
+    uRainAmount:{value:0},
+    uColor:{value:new T.Color(0x9be2ff)},
+   },
+   vertexShader:/* glsl */`
+    varying vec2 vWorldXZ;
+    void main(){
+     vec4 wp=modelMatrix*vec4(position,1.0);
+     vWorldXZ=wp.xz;
+     gl_Position=projectionMatrix*viewMatrix*wp;
+    }
+   `,
+   fragmentShader:/* glsl */`
+    uniform float uTime;
+    uniform float uRainAmount;
+    uniform vec3 uColor;
+    varying vec2 vWorldXZ;
+    float hash21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float rippleCell(vec2 uv,float t){
+     vec2 id=floor(uv);
+     vec2 gv=fract(uv)-0.5;
+     float n=hash21(id);
+     if(n<0.68)return 0.0;
+     float ph=fract(t*0.72+n*3.7);
+     float d=length(gv-(vec2(n,fract(n*17.3))-0.5)*0.32);
+     float ring=smoothstep(0.028,0.0,abs(d-ph*0.36))*(1.0-ph)*(1.0-ph);
+     return ring;
+    }
+    void main(){
+     if(uRainAmount<=0.01)discard;
+     float r=rippleCell(vWorldXZ*0.42,uTime)+rippleCell(vWorldXZ*0.58+vec2(4.2,1.7),uTime*1.08);
+     float wetSheen=0.04+0.05*sin(vWorldXZ.x*0.25+vWorldXZ.y*0.22)*sin(uTime*0.35);
+     gl_FragColor=vec4(uColor*(0.28+r*0.75),(wetSheen*0.22+r*0.22)*uRainAmount);
+    }
+   `,
+   transparent:true,
+   depthWrite:false,
+   blending:T.AdditiveBlending,
+  });
+  this.rainRippleMesh=new T.Mesh(new T.PlaneGeometry(86,86),this.rainRippleMat);
+  this.rainRippleMesh.rotation.x=-Math.PI/2;
+  this.rainRippleMesh.position.set(0,.021,0);
+  this.rainRippleMesh.visible=false;
+  this.rainRippleMesh.name='rainRippleFloor';
+  this.root.add(this.rainRippleMesh);
+  // Half-Resolution Planar Reflection (HIGH quality only, Biome 1 & Biome 7)
+  this.reflector=null;
+  if(typeof document!=='undefined'&&typeof Reflector==='function'){
+   try{
+    const rw=Math.max(256,Math.floor((typeof window!=='undefined'?window.innerWidth:1024)*0.5));
+    const rh=Math.max(256,Math.floor((typeof window!=='undefined'?window.innerHeight:720)*0.5));
+    this.reflector=new Reflector(new T.CircleGeometry(15.2,32),{
+     clipBias:0.004,
+     textureWidth:rw,
+     textureHeight:rh,
+     color:0x365b68,
+    });
+    if(this.reflector.material){
+     this.reflector.material.transparent=true;
+     this.reflector.material.opacity=0.46;
+     this.reflector.material.depthWrite=false;
+    }
+    this.reflector.rotation.x=-Math.PI/2;
+    this.reflector.position.set(0,.014,0);
+    this.reflector.visible=false;
+    this.reflector.name='planarReflector';
+    this.root.add(this.reflector);
+   }catch{this.reflector=null;}
+  }
   this.whirlpoolRings=[];
   for(let i=0;i<3;i++){
    const wMat=new T.MeshBasicMaterial({color:0x7be2ed,transparent:true,opacity:.35,depthWrite:false});
@@ -119,14 +199,15 @@ export class DungeonView{
   for(let region=0;region<4;region++){
    const group=new T.Group();this.root.add(group);this.regionProps.push(group);
    if(region<3){
-    const deco=new T.InstancedMesh(region===2?new T.CylinderGeometry(.06,.13,1,5):new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:[0x9a8b6e,0x5b7168,0x554c34][region],roughness:1}),216);group.add(deco);const d=new T.Object3D();
-    for(let i=0;i<216;i++){const room=ROOMS[Math.floor(i/24)],a=i*2.399,r=6+(i%5)*.9;d.position.set(room.x+Math.sin(a)*r,region===2?.12:.06,room.z+Math.cos(a)*r);d.rotation.set(region===2?1.3:0,a,region===2?.5:0);d.scale.set(region===2?1:.08+(i%3)*.08,region===2?1+(i%4)*.3:.08,region===2?1:.25+(i%4)*.15);d.updateMatrix();deco.setMatrixAt(i,d.matrix);}
-    if(region===1)for(const room of ROOMS){const water=new T.Mesh(new T.CircleGeometry(4.5,40),new T.MeshStandardMaterial({color:0x4d7470,roughness:.22,metalness:.4,transparent:true,opacity:.32,depthWrite:false}));water.rotation.x=-Math.PI/2;water.scale.y=.6;water.position.set(room.x+4,.018,room.z-4);group.add(water);}
+    const deco=new T.InstancedMesh(region===2?new T.CylinderGeometry(.06,.13,1,5):new T.BoxGeometry(1,1,1),new T.MeshStandardMaterial({color:[0x9a8b6e,0x5b7168,0x554c34][region],roughness:.92,normalMap:stoneSurf.normalMap,normalScale:new T.Vector2(.4,.4)}),216);group.add(deco);const d=new T.Object3D(),tint=new T.Color();
+    for(let i=0;i<216;i++){const room=ROOMS[Math.floor(i/24)],a=i*2.399,r=6+(i%5)*.9;d.position.set(room.x+Math.sin(a)*r,region===2?.12:.06,room.z+Math.cos(a)*r);d.rotation.set(region===2?1.3:0,a,region===2?.5:0);d.scale.set(region===2?1:.08+(i%3)*.08,region===2?1+(i%4)*.3:.08,region===2?1:.25+(i%4)*.15);d.updateMatrix();deco.setMatrixAt(i,d.matrix);const l=.88+((i*31)%24)/100;tint.setRGB(l,l*(region===1?1.04:.98),l*(region===1?1.08:.95));deco.setColorAt(i,tint);}
+    if(deco.instanceColor)deco.instanceColor.needsUpdate=true;
+    if(region===1)for(const room of ROOMS){const water=new T.Mesh(new T.CircleGeometry(4.5,40),new T.MeshStandardMaterial({color:0x4d7470,roughness:.12,metalness:.55,transparent:true,opacity:.34,depthWrite:false,envMapIntensity:1.35}));water.rotation.x=-Math.PI/2;water.scale.y=.6;water.position.set(room.x+4,.018,room.z-4);group.add(water);}
    }else{
-    const crystalMat=new T.MeshStandardMaterial({color:0x8b5cf6,emissive:0x6d28d9,emissiveIntensity:0.65,roughness:.2,metalness:.5});
+    const crystalMat=new T.MeshStandardMaterial({color:0x8b5cf6,emissive:0x6d28d9,emissiveIntensity:1.85,roughness:.16,metalness:.55,toneMapped:false,envMapIntensity:1.2});
     const voidDeco=new T.InstancedMesh(new T.OctahedronGeometry(.45,0),crystalMat,180);
     group.add(voidDeco);
-    const vd=new T.Object3D();
+    const vd=new T.Object3D(),vTint=new T.Color();
     for(let i=0;i<180;i++){
      const room=ROOMS[Math.floor(i/20)],a=i*2.399,r=6.5+(i%6)*.85;
      vd.position.set(room.x+Math.sin(a)*r,0.35+Math.sin(i)*.15,room.z+Math.cos(a)*r);
@@ -134,18 +215,21 @@ export class DungeonView{
      vd.scale.setScalar(0.7+(i%4)*0.25);
      vd.updateMatrix();
      voidDeco.setMatrixAt(i,vd.matrix);
+     vTint.setHSL(0.74+((i*17)%10)*0.01,0.75,0.62+((i*13)%15)*0.01);
+     voidDeco.setColorAt(i,vTint);
     }
+    if(voidDeco.instanceColor)voidDeco.instanceColor.needsUpdate=true;
    }
   }
   // Worlds 5–8 bespoke InstancedMesh landmarks (1 draw call per world, placed clear of combat lanes & doors).
   const cornerSpots=[[-10.2,-10.2],[10.2,-10.2],[-10.2,10.2],[10.2,10.2],[-6.2,-10.2],[6.2,-10.2],[-6.2,10.2],[6.2,10.2]];
   const worldConfigs=[
-   {geo:new T.CylinderGeometry(.18,.44,2.2,4),mat:new T.MeshStandardMaterial({color:0xd8a84e,roughness:.72,metalness:.22}),y:1.1,tilt:0,spin:Math.PI/4}, // 4: Sunscorched Necropolis obelisks
-   {geo:new T.ConeGeometry(.34,1.95,5),mat:new T.MeshStandardMaterial({color:0x7dd3fc,emissive:0x0c4a6e,emissiveIntensity:.35,roughness:.22,metalness:.35}),y:.95,tilt:.14,spin:.3}, // 5: Rimebound Belfry frost spires
-   {geo:new T.BoxGeometry(.95,.72,.58),mat:new T.MeshStandardMaterial({color:0x52312a,emissive:0x7c2d12,emissiveIntensity:.28,roughness:.45,metalness:.65}),y:.36,tilt:0,spin:.5}, // 6: Sanguine Foundry forged anvils
-   {geo:new T.OctahedronGeometry(.44,0),mat:new T.MeshStandardMaterial({color:0xe9d5ff,emissive:0x6d28d9,emissiveIntensity:.5,roughness:.2,metalness:.6}),y:1.35,tilt:.28,spin:.6}, // 7: Shattered Crown monolith shards
+   {geo:new T.CylinderGeometry(.18,.44,2.2,4),mat:new T.MeshStandardMaterial({color:0xd8a84e,roughness:.62,metalness:.32,normalMap:stoneSurf.normalMap,envMapIntensity:1.1}),y:1.1,tilt:0,spin:Math.PI/4}, // 4: Sunscorched Necropolis obelisks
+   {geo:new T.ConeGeometry(.34,1.95,5),mat:new T.MeshStandardMaterial({color:0x7dd3fc,emissive:0x0c4a6e,emissiveIntensity:1.35,roughness:.16,metalness:.45,toneMapped:false,envMapIntensity:1.3}),y:.95,tilt:.14,spin:.3}, // 5: Rimebound Belfry frost spires
+   {geo:new T.BoxGeometry(.95,.72,.58),mat:new T.MeshStandardMaterial({color:0x52312a,emissive:0xc2410c,emissiveIntensity:1.4,roughness:.38,metalness:.75,toneMapped:false,normalMap:metalSurf.normalMap,envMapIntensity:1.2}),y:.36,tilt:0,spin:.5}, // 6: Sanguine Foundry forged anvils
+   {geo:new T.OctahedronGeometry(.44,0),mat:new T.MeshStandardMaterial({color:0xe9d5ff,emissive:0x7c3aed,emissiveIntensity:1.85,roughness:.14,metalness:.7,toneMapped:false,envMapIntensity:1.4}),y:1.35,tilt:.28,spin:.6}, // 7: Shattered Crown monolith shards
   ];
-  const wd=new T.Object3D();
+  const wd=new T.Object3D(),wTint=new T.Color();
   for(const cfg of worldConfigs){
    const g=new T.Group();this.root.add(g);this.regionProps.push(g);
    const count=ROOMS.length*cornerSpots.length;
@@ -159,10 +243,15 @@ export class DungeonView{
      const sc=0.82+(s%3)*0.16;
      wd.scale.set(sc,sc*(1+(s%2)*.18),sc);
      wd.updateMatrix();
-     inst.setMatrixAt(idx++,wd.matrix);
+     inst.setMatrixAt(idx,wd.matrix);
+     const lum=.88+((idx*29)%22)/100;
+     wTint.setRGB(lum,lum,lum);
+     inst.setColorAt(idx,wTint);
+     idx++;
     }
    }
    inst.instanceMatrix.needsUpdate=true;
+   if(inst.instanceColor)inst.instanceColor.needsUpdate=true;
    g.add(inst);
    g.visible=false;
   }
@@ -272,13 +361,65 @@ export class DungeonView{
   this.nebulaMesh.rotation.x=-Math.PI/2;
   this.nebulaMesh.position.set(0,-8.5,0);
   this.root.add(this.nebulaMesh);
-  this.flames=new T.InstancedMesh(new T.ConeGeometry(.18,.65,5),new T.MeshBasicMaterial({color:0xffb65a}),TORCHES.length);this.flames.frustumCulled=false;this.root.add(this.flames);this.dummy=new T.Object3D();
+  this.flames=new T.InstancedMesh(new T.ConeGeometry(.18,.65,5),new T.MeshBasicMaterial({color:0xffb65a,toneMapped:false}),TORCHES.length);this.flames.frustumCulled=false;this.root.add(this.flames);this.dummy=new T.Object3D();
   for(const t of TORCHES){const sconce=new T.Mesh(new T.CylinderGeometry(.28,.12,.18,6),this.iron);sconce.position.set(t.x,t.y-.3,t.z);this.root.add(sconce);}
+  // Volumetric Light Shaft Cones (additive Fresnel-faded god rays, 1 draw call)
+  this.volumetricMat=new T.ShaderMaterial({
+   uniforms:{
+    uColor:{value:new T.Color(0xffb65a)},
+    uIntensity:{value:0.16},
+    uTime:{value:0},
+   },
+   vertexShader:/* glsl */`
+    varying vec2 vUv;
+    varying vec3 vNormalW;
+    varying vec3 vViewDir;
+    void main(){
+     vUv=uv;
+     vec4 wp=modelMatrix*instanceMatrix*vec4(position,1.0);
+     vNormalW=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
+     vViewDir=normalize(cameraPosition-wp.xyz);
+     gl_Position=projectionMatrix*viewMatrix*wp;
+    }
+   `,
+   fragmentShader:/* glsl */`
+    uniform vec3 uColor;
+    uniform float uIntensity;
+    uniform float uTime;
+    varying vec2 vUv;
+    varying vec3 vNormalW;
+    varying vec3 vViewDir;
+    void main(){
+     float fresnel=pow(abs(dot(normalize(vNormalW),normalize(vViewDir))),1.8);
+     float vertFade=smoothstep(0.0,0.45,vUv.y)*smoothstep(1.0,0.2,vUv.y);
+     float dustPulse=0.9+0.1*sin(uTime*0.8+vUv.y*6.0);
+     gl_FragColor=vec4(uColor,fresnel*vertFade*uIntensity*dustPulse);
+    }
+   `,
+   transparent:true,
+   depthWrite:false,
+   blending:T.AdditiveBlending,
+   side:T.DoubleSide,
+  });
+  const coneGeo=new T.ConeGeometry(3.8,9.5,16,1,true);
+  this.volumetricCones=new T.InstancedMesh(coneGeo,this.volumetricMat,ROOMS.length);
+  this.volumetricCones.frustumCulled=false;
+  this.volumetricCones.name='volumetricLightCones';
+  const vdCone=new T.Object3D();
+  ROOMS.forEach((room,i)=>{
+   vdCone.position.set(room.x,4.6,room.z);
+   vdCone.rotation.set(0.12,0,-0.1);
+   vdCone.scale.set(1,1,1);
+   vdCone.updateMatrix();
+   this.volumetricCones.setMatrixAt(i,vdCone.matrix);
+  });
+  this.volumetricCones.instanceMatrix.needsUpdate=true;
+  this.root.add(this.volumetricCones);
   this.lights=Array.from({length:2},()=>{const light=new T.PointLight(0xffa657,0,18,2);scene.add(light);return light;});
   this._staticTorchSet=false;
   const points=new Float32Array(180*3);for(let i=0;i<180;i++){points[i*3]=Math.sin(i*2.39)*20;points[i*3+1]=(i%20)*.15;points[i*3+2]=Math.cos(i*2.39)*20;}const geometry=new T.BufferGeometry();geometry.setAttribute('position',new T.BufferAttribute(points,3));this.dust=new T.Points(geometry,new T.PointsMaterial({color:0xe3b878,size:.035,transparent:true,opacity:.45,depthWrite:false}));scene.add(this.dust);
  }
- update(player,time,biome,reduced,bossActive=false,bossPhase=1,highVisuals=false){
+ update(player,time,biome,reduced,bossActive=false,bossPhase=1,highVisuals=false,qualityMode='auto'){
   const bIdx=biome%8;
   if(this._lastFloorBiome!==bIdx){
    this._lastFloorBiome=bIdx;
@@ -330,6 +471,32 @@ export class DungeonView{
    });
   }
   // Drowned Warden Flooded Shallow Water & Whirlpool Ripples
+  const isRaining=bIdx===1;
+  if(this.rainRippleMesh&&this.rainRippleMat){
+   this.rainRippleMesh.visible=isRaining&&!reduced;
+   if(this.rainRippleMesh.visible){
+    this.rainRippleMat.uniforms.uTime.value=time;
+    this.rainRippleMat.uniforms.uRainAmount.value=highVisuals?0.62:0.45;
+    this.rainRippleMat.uniforms.uColor.value.setHex(bossActive?activeColor:0x9be2ff);
+   }
+  }
+  if(this.reflector){
+   const useReflect=!!(!reduced&&(bIdx===1||bIdx===7));
+   this.reflector.visible=useReflect;
+   if(useReflect){
+    this.reflector.position.x=bIdx===1?0:player.x;
+    this.reflector.position.z=bIdx===1?0:player.z;
+    const rt=this.reflector.getRenderTarget?.();
+    const targetRes=qualityMode==='performance'?256:qualityMode==='high'?512:384;
+    if(rt&&rt.width!==targetRes){rt.setSize(targetRes,targetRes);}
+   }
+  }
+  if(this.volumetricCones&&this.volumetricMat){
+   this.volumetricCones.visible=!reduced;
+   this.volumetricMat.uniforms.uColor.value.setHex(activeColor);
+   this.volumetricMat.uniforms.uTime.value=time;
+   this.volumetricMat.uniforms.uIntensity.value=highVisuals?(bossActive?0.32:0.24):(bossActive?0.24:0.18);
+  }
   if(this.wardenWater){
    this.wardenWater.visible=biome===1;
    if(biome===1){

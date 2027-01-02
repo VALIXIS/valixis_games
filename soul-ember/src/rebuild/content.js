@@ -16,8 +16,8 @@ export const ARMORY={
  focus:{name:'Runic Focus',desc:'+5% active-skill recovery per rank.',max:5},
  fortune:{name:'Gilded Ember',desc:'+8% gold-drop chance per rank.',max:5},
 };
-export const ARMORY_COSTS=[60,130,240,400,650];
-export const MASTERY_COSTS=[180,380,650,1100];
+export const ARMORY_COSTS=[150,350,700,1300,2200];
+export const MASTERY_COSTS=[450,950,1800,3200];
 
 export const MASTERY_PERKS={
  cinder:{name:'Ascended Ignition',desc:'Permanent Ignition Mote aura.'},
@@ -126,7 +126,7 @@ export function getDailyChallenge(date=new Date()){
  const heroes=['cinder','grave','thorn','frost','bone','storm','plague','bell'];
  const hero=heroes[(y*7+m*11+d)%heroes.length];
  const modInfo=CHALLENGE_MODIFIERS[modId]||{id:modId,name:modId==='swarm'?'Swarm Tide':'Standard Rite',desc:modId==='swarm'?'Faster wave spawns with boosted score.':'Classic balanced expedition rules.',rewardMult:modId==='swarm'?1.25:1.0};
- return {id:`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,seed,hero,modifier:modId,modifierInfo:modInfo,rewardGold:200};
+ return {id:`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`,seed,hero,modifier:modId,modifierInfo:modInfo,rewardGold:120};
 }
 
 export function getWeeklyChallenge(date=new Date()){
@@ -139,7 +139,7 @@ export function getWeeklyChallenge(date=new Date()){
  const modId=modKeys[week%modKeys.length];
  const heroes=['cinder','grave','thorn','frost','bone','storm','plague','bell'];
  const hero=heroes[week%heroes.length];
- return {id:`${year}-W${week}`,seed,hero,modifier:modId,modifierInfo:CHALLENGE_MODIFIERS[modId],rewardGold:350};
+ return {id:`${year}-W${week}`,seed,hero,modifier:modId,modifierInfo:CHALLENGE_MODIFIERS[modId],rewardGold:200};
 }
 
 export function getNextDailyResetText(date=new Date()){

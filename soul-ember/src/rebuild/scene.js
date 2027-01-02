@@ -1,5 +1,11 @@
 import * as T from 'three';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {DungeonView} from './dungeon-view.js';
+import {PBRTextureBank} from './pbr-textures.js';
+import {GPUParticleSystem} from './gpu-particles.js';
 import {HEROES,MONSTERS,REGIONS} from './roster.js';
 import {modelFor,actorPhase} from './model-catalog.js';
 
@@ -11,14 +17,14 @@ export const TELEGRAPH_PALETTES={
 };
 export const WEATHER_PARTICLE_COUNT=96;
 export const WEATHER_PROFILES=[
- {name:'Ashen Cathedral',colors:[0x9ca3af,0xff6b2b,0xfbbf24],fallSpeed:-1.1,riseFraction:0.38,sway:1.6,scale:[1.0,1.0,1.0],opacity:0.75},
- {name:'Drowned Catacombs',colors:[0x7dd3fc,0x94a3b8,0x2dd4bf],fallSpeed:6.8,riseFraction:0.15,sway:0.55,scale:[0.45,2.8,0.45],opacity:0.62},
- {name:'Thornbound Ossuary',colors:[0xa16207,0xe7e5e4,0xa3e635],fallSpeed:1.45,riseFraction:0.25,sway:2.2,scale:[1.5,0.45,1.1],opacity:0.72},
- {name:'The Void Citadel',colors:[0xe0e7ff,0xc084fc,0x38bdf8],fallSpeed:0.35,riseFraction:0.5,sway:2.6,scale:[1.15,1.15,1.15],opacity:0.82},
- {name:'Sunscorched Necropolis',colors:[0xfbbf24,0xd97706,0xfde68a],fallSpeed:-0.85,riseFraction:0.55,sway:2.0,scale:[1.2,0.7,1.2],opacity:0.65},
- {name:'Rimebound Belfry',colors:[0xe0f2fe,0xbae6fd,0x7dd3fc],fallSpeed:2.1,riseFraction:0.05,sway:1.9,scale:[1.0,1.0,1.0],opacity:0.78},
- {name:'Sanguine Foundry',colors:[0xf97316,0xef4444,0xfbbf24],fallSpeed:-2.4,riseFraction:0.85,sway:1.4,scale:[0.75,1.35,0.75],opacity:0.76},
- {name:'The Shattered Crown',colors:[0xc4b5fd,0xfef08a,0x818cf8],fallSpeed:0.25,riseFraction:0.5,sway:2.4,scale:[1.3,1.3,0.4],opacity:0.8},
+ {name:'Ashen Cathedral',hasRain:false,colors:[0x9ca3af,0xff6b2b,0xfbbf24],fallSpeed:-1.1,riseFraction:0.38,sway:1.6,scale:[1.0,1.0,1.0],opacity:0.75},
+ {name:'Drowned Catacombs',hasRain:true,colors:[0x7dd3fc,0x94a3b8,0x2dd4bf],fallSpeed:6.8,riseFraction:0.15,sway:0.55,scale:[0.45,2.8,0.45],opacity:0.62},
+ {name:'Thornbound Ossuary',hasRain:false,colors:[0xa16207,0xe7e5e4,0xa3e635],fallSpeed:1.45,riseFraction:0.25,sway:2.2,scale:[1.5,0.45,1.1],opacity:0.72},
+ {name:'The Void Citadel',hasRain:false,colors:[0xe0e7ff,0xc084fc,0x38bdf8],fallSpeed:0.35,riseFraction:0.5,sway:2.6,scale:[1.15,1.15,1.15],opacity:0.82},
+ {name:'Sunscorched Necropolis',hasRain:false,colors:[0xfbbf24,0xd97706,0xfde68a],fallSpeed:-0.85,riseFraction:0.55,sway:2.0,scale:[1.2,0.7,1.2],opacity:0.65},
+ {name:'Rimebound Belfry',hasRain:false,colors:[0xe0f2fe,0xbae6fd,0x7dd3fc],fallSpeed:2.1,riseFraction:0.05,sway:1.9,scale:[1.0,1.0,1.0],opacity:0.78},
+ {name:'Sanguine Foundry',hasRain:false,colors:[0xf97316,0xef4444,0xfbbf24],fallSpeed:-2.4,riseFraction:0.85,sway:1.4,scale:[0.75,1.35,0.75],opacity:0.76},
+ {name:'The Shattered Crown',hasRain:false,colors:[0xc4b5fd,0xfef08a,0x818cf8],fallSpeed:0.25,riseFraction:0.5,sway:2.4,scale:[1.3,1.3,0.4],opacity:0.8},
 ];
 
 function surfaceTexture(){
@@ -35,7 +41,7 @@ export class Scene{
   this.currentDpr=this.maxDpr;
   this.slowFrameStreak=0;
   this.fastFrameStreak=0;
-  this.renderer.setPixelRatio(this.currentDpr);this.renderer.shadowMap.enabled=false;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.06;
+  this.renderer.setPixelRatio(this.currentDpr);this.renderer.shadowMap.enabled=false;this.renderer.shadowMap.type=T.PCFSoftShadowMap;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.14;
   this.frameAverage=1/60;this.qualitySamples=0;this.qualityMode='auto';this._batchGroups=new Map();this._sparkPool=[];this._seenSet=new Set();this.scene=new T.Scene();this.scene.background=new T.Color(0x080b0d);this.scene.fog=new T.FogExp2(0x080b0d,.018);this.camera=new T.OrthographicCamera();
   this.scene.add(new T.HemisphereLight(0xd2dedb,0x2b2724,2.05));this.sun=new T.DirectionalLight(0xe4dfd0,1.85);this.sun.position.set(-12,28,10);this.sun.castShadow=false;this.sun.shadow.mapSize.set(1024,1024);Object.assign(this.sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26});this.scene.add(this.sun,this.sun.target);
   this.geo={
@@ -61,8 +67,9 @@ export class Scene{
    decalChevron:new T.RingGeometry(.28,.55,3,1,-Math.PI/2,Math.PI*2).rotateX(-Math.PI/2),
    decalLane:new T.PlaneGeometry(1,1).rotateX(-Math.PI/2).translate(0,0,.5)
   };
-  this.texture=surfaceTexture();this.materials=new Map();this.objects=new Map();this.batches=new Map();this.props=new T.Group();this.temp=new T.Object3D();this.cameraFocus=new T.Vector2();this.dungeon=new DungeonView(this.scene);this.lastBiome=-1;this.hero=null;
-  this.light=new T.PointLight(0xffa34e,0,24,2);this.scene.add(this.light);this.hitstop=0;this.reducedQuality=true;this.currentFrustum=11.5;this.cameraImpulse=new T.Vector2();this.camLookVx=0;this.camLookVz=0;this.initWeather();this.resize();window.addEventListener('resize',()=>this.resize());
+  this.pbr=new PBRTextureBank();this.texture=surfaceTexture();this.materials=new Map();this.objects=new Map();this.batches=new Map();this.props=new T.Group();this.temp=new T.Object3D();this.cameraFocus=new T.Vector2();this.dungeon=new DungeonView(this.scene,this.pbr);this.lastBiome=-1;this.lastEnvBiome=-1;this.hero=null;
+  this.composer=null;this.bloomPass=null;
+  this.light=new T.PointLight(0xffa34e,0,24,2);this.scene.add(this.light);this.hitstop=0;this.reducedQuality=true;this.currentFrustum=11.5;this.cameraImpulse=new T.Vector2();this.camLookVx=0;this.camLookVz=0;this.gpuParticles=new GPUParticleSystem(this.scene);this.initWeather();this.resize();window.addEventListener('resize',()=>this.resize());
  }
  initWeather(){
   const mat=new T.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.75,depthWrite:false});
@@ -91,8 +98,13 @@ export class Scene{
   this.scene.add(mesh);
  }
  updateWeather(biome,clock,focusX,focusZ,reduced=false){
-  if(!this.weatherMesh)return;
   const prof=WEATHER_PROFILES[biome%WEATHER_PROFILES.length]||WEATHER_PROFILES[0];
+  if(this.gpuParticles){
+   this.gpuParticles.update(biome,prof,clock,focusX,focusZ,this.currentDpr,reduced,this.qualityMode);
+   if(this.weatherMesh)this.weatherMesh.visible=false;
+   return;
+  }
+  if(!this.weatherMesh)return;
   if(this.lastWeatherBiome!==biome){
    this.lastWeatherBiome=biome;
    this.weatherMesh.material.opacity=prof.opacity;
@@ -140,14 +152,65 @@ export class Scene{
  getDpr(){return this.currentDpr;}
  setQuality(mode='auto'){
   this.qualityMode=mode;
+  const bloomScale=mode==='performance'?0.25:mode==='high'?0.5:0.33;
+  const bloomStrength=mode==='performance'?0.48:mode==='high'?0.62:0.54;
+  const bloomRadius=mode==='performance'?0.32:mode==='high'?0.40:0.36;
+  const shadowSize=mode==='performance'?512:1024;
   if(mode==='performance'){
-   this.reducedQuality=true;this.renderer.shadowMap.enabled=false;this.sun.castShadow=false;this.maxDpr=1.0;this.minDpr=1.0;this.currentDpr=1.0;this.renderer.setPixelRatio(1.0);
+   this.reducedQuality=false;this.maxDpr=1.0;this.minDpr=1.0;this.currentDpr=1.0;this.renderer.setPixelRatio(1.0);
+   this.scene.environmentIntensity=0.55;
   }else if(mode==='high'){
-   const useShadow=!this.mobile;this.reducedQuality=false;this.renderer.shadowMap.enabled=useShadow;this.sun.castShadow=useShadow;
+   this.reducedQuality=false;
    this.maxDpr=Math.min(typeof window!=='undefined'?(window.devicePixelRatio||1):1,this.mobile?1.25:1.5);
    this.minDpr=this.mobile?1.0:1.25;this.currentDpr=this.maxDpr;this.renderer.setPixelRatio(this.currentDpr);
+   this.scene.environmentIntensity=0.88;
   }else{
-   this.maxDpr=1.0;this.minDpr=1.0;this.currentDpr=1.0;this.renderer.setPixelRatio(1.0);this.reducedQuality=true;this.renderer.shadowMap.enabled=false;this.sun.castShadow=false;this.qualitySamples=0;
+   this.maxDpr=1.0;this.minDpr=1.0;this.currentDpr=1.0;this.renderer.setPixelRatio(1.0);this.reducedQuality=false;this.qualitySamples=0;
+   this.scene.environmentIntensity=0.72;
+  }
+  // Keep Shadow Mapping, IBL, and HDR Bloom active in ALL modes with smart resolution scaling
+  this.renderer.shadowMap.enabled=true;
+  this.sun.castShadow=true;
+  if(this.sun.shadow.mapSize.x!==shadowSize){
+   this.sun.shadow.mapSize.set(shadowSize,shadowSize);
+   if(this.sun.shadow.map){this.sun.shadow.map.dispose();this.sun.shadow.map=null;}
+  }
+  this.initBloom(bloomScale,bloomStrength,bloomRadius);
+  if(this.bloomPass){
+   const w=Math.max(1,typeof window!=='undefined'?(window.innerWidth||1280):1280);
+   const h=Math.max(1,typeof window!=='undefined'?(window.innerHeight||720):720);
+   this.bloomPass.strength=bloomStrength;
+   this.bloomPass.radius=bloomRadius;
+   this.bloomPass.setSize(Math.max(64,Math.floor(w*bloomScale)),Math.max(64,Math.floor(h*bloomScale)));
+  }
+ }
+ initBloom(scale=0.33,strength=0.44,radius=0.33){
+  if(this.composer||typeof window==='undefined')return;
+  try{
+   const w=Math.max(1,window.innerWidth||1280),h=Math.max(1,window.innerHeight||720);
+   const rt=new T.WebGLRenderTarget(w,h,{type:T.HalfFloatType,samples:0});
+   const composer=new EffectComposer(this.renderer,rt);
+   const renderPass=new RenderPass(this.scene,this.camera);
+   const bloomPass=new UnrealBloomPass(new T.Vector2(Math.max(64,Math.floor(w*scale)),Math.max(64,Math.floor(h*scale))),strength,radius,0.92);
+   const outputPass=new OutputPass();
+   composer.addPass(renderPass);
+   composer.addPass(bloomPass);
+   composer.addPass(outputPass);
+   this.composer=composer;
+   this.bloomPass=bloomPass;
+  }catch{
+   this.composer=null;this.bloomPass=null;
+  }
+ }
+ updateEnvironment(biome){
+  const bIdx=biome%8;
+  const targetIntensity=this.qualityMode==='performance'?0.55:this.qualityMode==='high'?0.88:0.72;
+  this.scene.environmentIntensity=targetIntensity;
+  if(this.lastEnvBiome===bIdx)return;
+  const envTex=this.pbr?.getEnvMap(this.renderer,bIdx);
+  if(envTex){
+   this.scene.environment=envTex;
+   this.lastEnvBiome=bIdx;
   }
  }
  updateDrs(frame){
@@ -170,10 +233,15 @@ export class Scene{
  mat(color,style='cloth',glow=false){
   const key=`${color}/${style}/${glow}`;
   if(!this.materials.has(key)){
-   const values={cloth:[.88,.04],leather:[.72,.1],metal:[.42,.38],bone:[.65,.08],stone:[.85,.05],glass:[.12,.25],wood:[.75,.05],gold:[.28,.35]}[style]||[.8,.1];
+   const values={cloth:[.88,.04,.35],leather:[.72,.1,.45],metal:[.36,.72,1.15],bone:[.65,.08,.45],stone:[.85,.05,.45],glass:[.12,.35,1.25],wood:[.75,.05,.35],gold:[.24,.82,1.35]}[style]||[.8,.1,.5];
+   const surf=(!glow&&this.pbr)?this.pbr.getSurface(style==='metal'||style==='gold'?'metal':style==='stone'||style==='bone'?'stone':'cloth',1):null;
    const m=new T.MeshStandardMaterial({
     color,roughness:values[0],metalness:values[1],map:glow?null:this.texture,
-    emissive:glow?color:0,emissiveIntensity:glow?2.2:0,
+    normalMap:surf?.normalMap||null,normalScale:surf?new T.Vector2(.45,.45):undefined,
+    roughnessMap:surf?.roughnessMap||null,
+    envMapIntensity:glow?1.0:values[2],
+    emissive:glow?color:0,emissiveIntensity:glow?2.4:0,
+    toneMapped:!glow,
     transparent:style==='glass',opacity:style==='glass'?.78:1,depthWrite:style!=='glass'
    });
    m.userData.shared=true;
@@ -646,6 +714,9 @@ export class Scene{
  }
  resize(){
   const w=innerWidth,h=innerHeight;this.renderer.setSize(w,h);
+  if(this.composer)this.composer.setSize(w,h);
+  const bScale=this.qualityMode==='performance'?0.25:this.qualityMode==='high'?0.5:0.33;
+  if(this.bloomPass)this.bloomPass.setSize(Math.max(64,Math.floor(w*bScale)),Math.max(64,Math.floor(h*bScale)));
   this.updateFrustum(this.currentFrustum||(w<700?12:11.5));
  }
  updateFrustum(half){
@@ -797,6 +868,10 @@ export class Scene{
  triggerImpact(kind,x,z){
   if(kind==='crit'||kind==='guardBreak'||kind==='perfectDodge'){
    this.hitstop=.035;
+   if(this.gpuParticles&&x!==undefined){
+    const col=kind==='guardBreak'?0xfacc15:kind==='perfectDodge'?0x38bdf8:0xffaa33;
+    this.gpuParticles.emitBurst(x,0.9,z!==undefined?z:0,col,kind==='crit'?14:10,5.2,0.45,this.lastClock||0);
+   }
    if(x!==undefined&&this.lastHeroPos){
     const p=this.lastHeroPos,dx=x-p.x,dz=(z!==undefined?z:p.z)-p.z,d=Math.hypot(dx,dz)||1;
     if(!this.cameraImpulse)this.cameraImpulse=new T.Vector2();
@@ -855,9 +930,6 @@ export class Scene{
   if(game?.state==='playing'&&this.lastClock){
    this.frameAverage=this.frameAverage*.97+frame*.03;
    this.updateDrs(frame);
-   if(this.qualityMode==='auto'&&++this.qualitySamples>25&&this.frameAverage>.0175&&!this.reducedQuality){
-    this.renderer.shadowMap.enabled=false;this.reducedQuality=true;
-   }
   }
   this.lastClock=clock;
   if(!this.cameraImpulse)this.cameraImpulse=new T.Vector2();
@@ -870,7 +942,7 @@ export class Scene{
   const bossPhase=activeBoss?.phase||1;
 
   // Dungeon Environment with Guardian Sanctum reaction
-  this.dungeon.update(p,clock,biome,low,bossActive,bossPhase,this.qualityMode==='high');
+  this.dungeon.update(p,clock,biome,reduced,bossActive,bossPhase,this.qualityMode==='high',this.qualityMode);
 
   if(this.lastHero!==active){this.hero=this.character(active);this.lastHero=active;}
   if(this.hero)this.hero.visible=!!game;
@@ -933,8 +1005,17 @@ export class Scene{
   this.camera.lookAt(cameraX,game?0:1.25,cameraZ);
   this.camera.rotation.z=shakeRoll;
 
-  this.sun.position.set(cameraX-12,28,cameraZ+10);
-  this.sun.target.position.set(cameraX,0,cameraZ);
+  // Texel-snapped shadow camera frustum to prevent directional shadow shimmer
+  let sx=cameraX,sz=cameraZ;
+  if(this.sun.castShadow){
+   const texelSize=(2*26)/1024;
+   sx=Math.round(cameraX/texelSize)*texelSize;
+   sz=Math.round(cameraZ/texelSize)*texelSize;
+  }
+  this.sun.position.set(sx-12,28,sz+10);
+  this.sun.target.position.set(sx,0,sz);
+  this.sun.target.updateMatrixWorld();
+  this.updateEnvironment(biome);
   const heroColor=spec.primary;
   this.light.color.setHex(bossActive?([0xff5522,0x22ddcc,0x66ff44,0xc084fc,0xfbbf24,0x7dd3fc,0xf97316,0xd8b4fe][biome%8]||0xc084fc):(game?(biome===3?0xa78bfa:heroColor):0xffc98a));
   this.light.intensity=(this.qualityMode==='high'&&!low)?(bossActive?34:(game?24:140)):0;
@@ -1267,8 +1348,12 @@ export class Scene{
   for(const[id,o]of this.objects)if(!seen.has(id)){
    this.objects.delete(id);if(typeof id==='string'&&id.startsWith('spark:')&&this._sparkPool.length<48){this._sparkPool.push(o);continue;}if(o.traverse)o.traverse(c=>{if(c.material?.transparent&&!c.material.userData?.shared)c.material.dispose();});else if(o.material?.transparent&&!o.material.userData?.shared)o.material.dispose();
   }
-  this.updateWeather(biome,clock,cameraX,cameraZ,low);
+  this.updateWeather(biome,clock,cameraX,cameraZ,reduced);
   this.batch();
-  this.renderer.render(this.scene,this.camera);
+  if(!reduced&&this.composer){
+   this.composer.render();
+  }else{
+   this.renderer.render(this.scene,this.camera);
+  }
  }
 }
